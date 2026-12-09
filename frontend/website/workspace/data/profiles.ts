@@ -20,7 +20,7 @@ export const WORKSPACE_PROFILE_OPTIONS: readonly WorkspaceProfileOption[] = [
     shortLabel: "Student",
     description:
       "Everything you need to organize your academic life, manage exams and achieve your learning goals.",
-    accentHex: "#10B981",
+    accentHex: "#4F46E5",
     defaultCategory: "Academic",
     listedModules: [
       "Study Planner",
@@ -48,7 +48,7 @@ export const WORKSPACE_PROFILE_OPTIONS: readonly WorkspaceProfileOption[] = [
     shortLabel: "Professional",
     description:
       "Organize your professional responsibilities, manage projects and improve your career.",
-    accentHex: "#0EA5E9",
+    accentHex: "#1D4ED8",
     defaultCategory: "Work",
     listedModules: [
       "Work Task Manager",
@@ -75,7 +75,7 @@ export const WORKSPACE_PROFILE_OPTIONS: readonly WorkspaceProfileOption[] = [
     shortLabel: "Developer",
     description:
       "A dedicated environment for developers to manage coding activities, technical learning and software projects.",
-    accentHex: "#8B5CF6",
+    accentHex: "#22C55E",
     defaultCategory: "Engineering",
     listedModules: [
       "Coding Projects",
@@ -103,7 +103,7 @@ export const WORKSPACE_PROFILE_OPTIONS: readonly WorkspaceProfileOption[] = [
     shortLabel: "Entrepreneur",
     description:
       "Manage business ideas, projects, opportunities and entrepreneurial activities.",
-    accentHex: "#F59E0B",
+    accentHex: "#F97316",
     defaultCategory: "Business",
     listedModules: [
       "Business Goals",
@@ -131,7 +131,7 @@ export const WORKSPACE_PROFILE_OPTIONS: readonly WorkspaceProfileOption[] = [
     shortLabel: "Personal Life",
     description:
       "Build better routines, track your personal growth and organize everything outside work.",
-    accentHex: "#A31C1B",
+    accentHex: "#4D7C5D",
     defaultCategory: "Personal",
     listedModules: [
       "Daily Planner",
@@ -159,7 +159,7 @@ export const WORKSPACE_PROFILE_OPTIONS: readonly WorkspaceProfileOption[] = [
     shortLabel: "Blank",
     description:
       "Nothing predefined. Start from zero and create your own productivity environment.",
-    accentHex: "#94A3B8",
+    accentHex: "#71717A",
     defaultCategory: "General",
     listedModules: [
       "Custom Modules",

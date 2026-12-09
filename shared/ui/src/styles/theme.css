@@ -409,3 +409,258 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* --------------------------------------------------------------------------
+ * MAX 2.0 Profile Visual Identities & Workspace Customization Tokens
+ * -------------------------------------------------------------------------- */
+:root {
+  --font-academic: "Georgia", "Cambria", "Times New Roman", ui-serif, serif;
+  --font-geometric: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-workspace: var(--font-sans);
+  --workspace-secondary-accent: var(--primary);
+  --workspace-card-pad: 1.25rem;
+  --workspace-grid-gap: 1rem;
+}
+
+.theme-workspace {
+  font-family: var(--font-workspace, var(--font-sans));
+  font-variant-numeric: tabular-nums;
+}
+
+[data-workspace-density="compact"] {
+  --workspace-card-pad: 0.9rem;
+  --workspace-grid-gap: 0.75rem;
+}
+
+[data-workspace-density="comfortable"] {
+  --workspace-card-pad: 1.25rem;
+  --workspace-grid-gap: 1rem;
+}
+
+[data-workspace-density="spacious"] {
+  --workspace-card-pad: 1.55rem;
+  --workspace-grid-gap: 1.35rem;
+}
+
+[data-workspace-theme="developer"] {
+  --background: 210 10% 7%;
+  --background-secondary: 214 14% 10%;
+  --foreground: 208 32% 93%;
+  --surface: 218 14% 11%;
+  --card: 218 14% 11%;
+  --card-foreground: 208 32% 93%;
+  --popover: 218 14% 12%;
+  --popover-foreground: 208 32% 93%;
+  --sidebar: 216 16% 6%;
+  --sidebar-foreground: 208 32% 93%;
+  --sidebar-border: 216 14% 17%;
+  --sidebar-active: 142 71% 45%;
+  --sidebar-active-foreground: 144 80% 10%;
+  --primary: 142 71% 45%;
+  --primary-foreground: 144 80% 10%;
+  --secondary: 216 14% 16%;
+  --secondary-foreground: 208 32% 93%;
+  --muted: 216 14% 15%;
+  --muted-foreground: 212 9% 62%;
+  --accent: 199 93% 60%;
+  --accent-foreground: 210 40% 8%;
+  --workspace-secondary-accent: 199 93% 60%;
+  --border: 216 14% 18%;
+  --input: 216 14% 15%;
+  --ring: 142 71% 45%;
+  --chart-1: 142 71% 45%;
+  --chart-2: 199 93% 60%;
+  --chart-3: 258 90% 66%;
+  --chart-4: 38 92% 55%;
+  --chart-5: 350 80% 62%;
+  --chart-grid: 216 14% 18%;
+  --radius: 0.375rem;
+  --font-workspace: var(--font-mono);
+  --shadow-card: 0 1px 0 0 hsl(142 71% 45% / 0.12), 0 10px 26px -14px hsl(0 0% 0% / 0.65);
+}
+
+[data-workspace-theme="student"] {
+  --background: 38 44% 96%;
+  --background-secondary: 42 36% 93%;
+  --foreground: 217 33% 17%;
+  --surface: 0 0% 100%;
+  --card: 0 0% 100%;
+  --card-foreground: 217 33% 17%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 217 33% 17%;
+  --sidebar: 244 47% 20%;
+  --sidebar-foreground: 250 100% 98%;
+  --sidebar-border: 244 38% 28%;
+  --sidebar-active: 243 75% 59%;
+  --sidebar-active-foreground: 0 0% 100%;
+  --primary: 243 75% 59%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 40 28% 90%;
+  --secondary-foreground: 217 33% 17%;
+  --muted: 40 24% 91%;
+  --muted-foreground: 221 14% 41%;
+  --accent: 262 83% 58%;
+  --accent-foreground: 0 0% 100%;
+  --workspace-secondary-accent: 262 83% 58%;
+  --border: 38 22% 85%;
+  --input: 0 0% 100%;
+  --ring: 243 75% 59%;
+  --chart-1: 243 75% 59%;
+  --chart-2: 262 83% 58%;
+  --chart-3: 158 64% 42%;
+  --chart-4: 32 95% 52%;
+  --chart-5: 217 33% 28%;
+  --chart-grid: 38 20% 87%;
+  --radius: 0.625rem;
+  --font-workspace: var(--font-academic);
+  --shadow-card: 0 4px 16px -6px hsl(243 45% 20% / 0.08);
+}
+
+[data-workspace-theme="professional"] {
+  --background: 210 40% 98%;
+  --background-secondary: 210 40% 96%;
+  --foreground: 222 47% 11%;
+  --surface: 0 0% 100%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --sidebar: 0 0% 100%;
+  --sidebar-foreground: 222 47% 11%;
+  --sidebar-border: 214 32% 90%;
+  --sidebar-active: 224 76% 48%;
+  --sidebar-active-foreground: 0 0% 100%;
+  --primary: 224 76% 48%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 210 35% 93%;
+  --secondary-foreground: 222 47% 11%;
+  --muted: 210 30% 94%;
+  --muted-foreground: 215 16% 44%;
+  --accent: 200 98% 39%;
+  --accent-foreground: 0 0% 100%;
+  --workspace-secondary-accent: 200 98% 39%;
+  --border: 214 32% 88%;
+  --input: 0 0% 100%;
+  --ring: 224 76% 48%;
+  --chart-1: 224 76% 48%;
+  --chart-2: 200 98% 39%;
+  --chart-3: 215 25% 32%;
+  --chart-4: 158 64% 39%;
+  --chart-5: 258 68% 58%;
+  --chart-grid: 214 28% 90%;
+  --radius: 0.5rem;
+  --font-workspace: var(--font-sans);
+  --shadow-card: 0 2px 10px -4px hsl(222 47% 11% / 0.06);
+}
+
+[data-workspace-theme="entrepreneur"] {
+  --background: 223 49% 8%;
+  --background-secondary: 223 47% 12%;
+  --foreground: 210 40% 98%;
+  --surface: 222 44% 13%;
+  --card: 222 44% 13%;
+  --card-foreground: 210 40% 98%;
+  --popover: 222 44% 15%;
+  --popover-foreground: 210 40% 98%;
+  --sidebar: 223 53% 7%;
+  --sidebar-foreground: 210 40% 98%;
+  --sidebar-border: 222 36% 18%;
+  --sidebar-active: 25 95% 53%;
+  --sidebar-active-foreground: 223 49% 8%;
+  --primary: 25 95% 53%;
+  --primary-foreground: 223 49% 8%;
+  --secondary: 222 36% 18%;
+  --secondary-foreground: 210 40% 98%;
+  --muted: 222 36% 16%;
+  --muted-foreground: 219 26% 72%;
+  --accent: 258 90% 66%;
+  --accent-foreground: 0 0% 100%;
+  --workspace-secondary-accent: 258 90% 66%;
+  --border: 222 34% 21%;
+  --input: 222 40% 15%;
+  --ring: 25 95% 53%;
+  --chart-1: 25 95% 53%;
+  --chart-2: 258 90% 66%;
+  --chart-3: 199 89% 58%;
+  --chart-4: 142 68% 46%;
+  --chart-5: 340 82% 62%;
+  --chart-grid: 222 32% 20%;
+  --radius: 0.625rem;
+  --font-workspace: var(--font-geometric);
+  --shadow-card: 0 14px 32px -14px hsl(223 80% 3% / 0.72);
+}
+
+[data-workspace-theme="personal"] {
+  --background: 120 18% 96%;
+  --background-secondary: 130 18% 92%;
+  --foreground: 141 19% 15%;
+  --surface: 0 0% 100%;
+  --card: 0 0% 100%;
+  --card-foreground: 141 19% 15%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 141 19% 15%;
+  --sidebar: 128 19% 91%;
+  --sidebar-foreground: 141 19% 15%;
+  --sidebar-border: 130 15% 83%;
+  --sidebar-active: 140 24% 39%;
+  --sidebar-active-foreground: 0 0% 100%;
+  --primary: 140 24% 39%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 126 16% 88%;
+  --secondary-foreground: 141 19% 15%;
+  --muted: 126 16% 90%;
+  --muted-foreground: 140 10% 37%;
+  --accent: 24 53% 46%;
+  --accent-foreground: 0 0% 100%;
+  --workspace-secondary-accent: 24 53% 46%;
+  --border: 130 15% 84%;
+  --input: 0 0% 100%;
+  --ring: 140 24% 39%;
+  --chart-1: 140 24% 39%;
+  --chart-2: 24 53% 46%;
+  --chart-3: 42 56% 52%;
+  --chart-4: 172 30% 42%;
+  --chart-5: 18 35% 58%;
+  --chart-grid: 130 14% 86%;
+  --radius: 0.875rem;
+  --font-workspace: var(--font-sans);
+  --shadow-card: 0 8px 24px -10px hsl(140 20% 25% / 0.09);
+}
+
+[data-workspace-theme="blank-neutral"] {
+  --background: 0 0% 9%;
+  --background-secondary: 0 0% 11%;
+  --foreground: 40 23% 95%;
+  --surface: 0 0% 13%;
+  --card: 0 0% 13%;
+  --card-foreground: 40 23% 95%;
+  --popover: 0 0% 14%;
+  --popover-foreground: 40 23% 95%;
+  --sidebar: 0 0% 7%;
+  --sidebar-foreground: 40 23% 95%;
+  --sidebar-border: 0 0% 18%;
+  --sidebar-active: 240 4% 46%;
+  --sidebar-active-foreground: 0 0% 100%;
+  --primary: 240 4% 46%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 0 0% 18%;
+  --secondary-foreground: 40 23% 95%;
+  --muted: 0 0% 16%;
+  --muted-foreground: 0 0% 64%;
+  --accent: 240 5% 65%;
+  --accent-foreground: 0 0% 9%;
+  --workspace-secondary-accent: 240 5% 65%;
+  --border: 0 0% 20%;
+  --input: 0 0% 15%;
+  --ring: 240 5% 65%;
+  --chart-1: 240 5% 65%;
+  --chart-2: 0 0% 78%;
+  --chart-3: 160 18% 52%;
+  --chart-4: 215 18% 58%;
+  --chart-5: 32 22% 58%;
+  --chart-grid: 0 0% 19%;
+  --radius: 0.625rem;
+  --font-workspace: var(--font-sans);
+  --shadow-card: 0 6px 20px -10px hsl(0 0% 0% / 0.55);
+}

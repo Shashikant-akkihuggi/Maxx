@@ -1,16 +1,19 @@
 import type {
   WorkspaceAutomationConfig,
+  WorkspaceDensityPreset,
   WorkspaceIntegrationsConfig,
   WorkspaceKind,
   WorkspaceLayoutMode,
   WorkspaceModuleAssignment,
   WorkspacePageConfig,
   WorkspaceProfileType,
+  WorkspaceRadiusPreset,
   WorkspaceSectionConfig,
   WorkspaceSetupMode,
   WorkspaceSidebarConfig,
   WorkspaceStatus,
   WorkspaceThemeConfig,
+  WorkspaceTypographyPreset,
   WorkspaceWidgetPlacement,
   WorkspaceWidgetSize,
 } from "@max/types";
@@ -199,20 +202,29 @@ export interface WorkspaceThemeContextValue {
   theme: ReturnType<typeof import("@max/ui").getWorkspaceTheme>;
   themeIndex: number;
   totalThemes: number;
+  activeThemeConfig: WorkspaceThemeConfig;
+  activeThemeLabel: string;
+  cssVars: Record<string, string>;
+  density: WorkspaceDensityPreset;
+  isPrebuiltTheme: boolean;
   setThemeId: (id: WorkspaceThemeId) => void;
   cycleTheme: () => void;
 }
 
 export type {
   WorkspaceAutomationConfig,
+  WorkspaceDensityPreset,
   WorkspaceIntegrationsConfig,
   WorkspaceModuleAssignment,
   WorkspacePageConfig,
   WorkspaceProfileType,
+  WorkspaceRadiusPreset,
   WorkspaceSectionConfig,
   WorkspaceSetupMode,
   WorkspaceSidebarConfig,
+  WorkspaceStatus,
   WorkspaceThemeConfig,
+  WorkspaceTypographyPreset,
   WorkspaceWidgetPlacement,
   WorkspaceWidgetSize,
 };

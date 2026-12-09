@@ -106,3 +106,164 @@ export function getNextWorkspaceThemeId(currentId: WorkspaceThemeId): WorkspaceT
   return WORKSPACE_THEMES[nextIndex].id;
 }
 
+export type ProfileThemePresetId =
+  | "developer"
+  | "student"
+  | "professional"
+  | "entrepreneur"
+  | "personal"
+  | "blank-neutral";
+
+export type WorkspaceTypographyToken = "sans" | "mono" | "academic" | "geometric";
+export type WorkspaceRadiusToken = "sharp" | "balanced" | "rounded";
+export type WorkspaceDensityToken = "compact" | "comfortable" | "spacious";
+
+export interface ProfileThemePresetSpec {
+  id: ProfileThemePresetId;
+  name: string;
+  tagline: string;
+  colorScheme: "dark" | "light";
+  backgroundColor: string;
+  secondaryBackground: string;
+  surfaceColor: string;
+  textColor: string;
+  mutedTextColor: string;
+  accentColor: string;
+  secondaryAccent: string;
+  sidebarBackground: string;
+  borderColor: string;
+  typography: WorkspaceTypographyToken;
+  radius: WorkspaceRadiusToken;
+  density: WorkspaceDensityToken;
+}
+
+export const PROFILE_THEME_PRESETS: readonly ProfileThemePresetSpec[] = [
+  {
+    id: "developer",
+    name: "Developer Terminal",
+    tagline: "Dark graphite surfaces, terminal green & electric blue, monospace discipline.",
+    colorScheme: "dark",
+    backgroundColor: "#111315",
+    secondaryBackground: "#15181C",
+    surfaceColor: "#181B20",
+    textColor: "#E6EDF3",
+    mutedTextColor: "#8B949E",
+    accentColor: "#22C55E",
+    secondaryAccent: "#38BDF8",
+    sidebarBackground: "#0D0F12",
+    borderColor: "#262C36",
+    typography: "mono",
+    radius: "sharp",
+    density: "compact",
+  },
+  {
+    id: "student",
+    name: "Academic Paper",
+    tagline: "Warm paper canvas, deep academic indigo sidebar, clear study typography.",
+    colorScheme: "light",
+    backgroundColor: "#FAF7F2",
+    secondaryBackground: "#F3EFE6",
+    surfaceColor: "#FFFFFF",
+    textColor: "#1E293B",
+    mutedTextColor: "#5B6478",
+    accentColor: "#4F46E5",
+    secondaryAccent: "#7C3AED",
+    sidebarBackground: "#1E1B4B",
+    borderColor: "#E1DACD",
+    typography: "academic",
+    radius: "balanced",
+    density: "comfortable",
+  },
+  {
+    id: "professional",
+    name: "Executive Slate",
+    tagline: "Minimal slate & crisp white surfaces with authoritative corporate blue.",
+    colorScheme: "light",
+    backgroundColor: "#F8FAFC",
+    secondaryBackground: "#F1F5F9",
+    surfaceColor: "#FFFFFF",
+    textColor: "#0F172A",
+    mutedTextColor: "#5E6D82",
+    accentColor: "#1D4ED8",
+    secondaryAccent: "#0284C7",
+    sidebarBackground: "#FFFFFF",
+    borderColor: "#CBD5E1",
+    typography: "sans",
+    radius: "balanced",
+    density: "compact",
+  },
+  {
+    id: "entrepreneur",
+    name: "Venture Command",
+    tagline: "Deep midnight navy, high-signal orange & purple metrics presentation.",
+    colorScheme: "dark",
+    backgroundColor: "#0B1120",
+    secondaryBackground: "#10182C",
+    surfaceColor: "#131C31",
+    textColor: "#F8FAFC",
+    mutedTextColor: "#A5B4CF",
+    accentColor: "#F97316",
+    secondaryAccent: "#8B5CF6",
+    sidebarBackground: "#080D1A",
+    borderColor: "#24314A",
+    typography: "geometric",
+    radius: "balanced",
+    density: "compact",
+  },
+  {
+    id: "personal",
+    name: "Calm Sage",
+    tagline: "Soft cream, sage foliage, and muted earth tones with spacious breathing room.",
+    colorScheme: "light",
+    backgroundColor: "#F4F7F4",
+    secondaryBackground: "#EBF1EC",
+    surfaceColor: "#FFFFFF",
+    textColor: "#1F2D24",
+    mutedTextColor: "#54655A",
+    accentColor: "#4D7C5D",
+    secondaryAccent: "#B46938",
+    sidebarBackground: "#E8EFE9",
+    borderColor: "#CEDAD0",
+    typography: "sans",
+    radius: "rounded",
+    density: "spacious",
+  },
+  {
+    id: "blank-neutral",
+    name: "Blank Neutral",
+    tagline: "Clean neutral charcoal foundation ready for full custom styling.",
+    colorScheme: "dark",
+    backgroundColor: "#171717",
+    secondaryBackground: "#1D1D1D",
+    surfaceColor: "#212121",
+    textColor: "#F5F3EF",
+    mutedTextColor: "#A3A3A3",
+    accentColor: "#71717A",
+    secondaryAccent: "#A1A1AA",
+    sidebarBackground: "#121212",
+    borderColor: "#333333",
+    typography: "sans",
+    radius: "balanced",
+    density: "comfortable",
+  },
+];
+
+export type AnyWorkspaceThemeId = WorkspaceThemeId | ProfileThemePresetId;
+
+export function isProfileThemePresetId(value: unknown): value is ProfileThemePresetId {
+  return (
+    typeof value === "string" && PROFILE_THEME_PRESETS.some((preset) => preset.id === value)
+  );
+}
+
+export function isAnyWorkspaceThemeId(value: unknown): value is AnyWorkspaceThemeId {
+  return isWorkspaceThemeId(value) || isProfileThemePresetId(value);
+}
+
+export function getProfileThemePreset(id: string): ProfileThemePresetSpec {
+  return (
+    PROFILE_THEME_PRESETS.find((preset) => preset.id === id) ??
+    PROFILE_THEME_PRESETS[PROFILE_THEME_PRESETS.length - 1]
+  );
+}
+

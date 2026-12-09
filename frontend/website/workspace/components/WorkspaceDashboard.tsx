@@ -773,7 +773,7 @@ export function WorkspaceDashboard({
               {workspace.selectedProfiles.map((p) => (
                 <span
                   key={p}
-                  className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300"
+                  className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary"
                 >
                   {getWorkspaceProfileOption(p).shortLabel}
                 </span>
@@ -912,7 +912,10 @@ export function WorkspaceDashboard({
             </div>
           </section>
         ) : (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div
+            className="grid grid-cols-1 lg:grid-cols-12"
+            style={{ gap: "var(--workspace-grid-gap, 1rem)" }}
+          >
             {widgetsToDisplay.map((placement, idx) => {
               const wId = placement.id as DashboardWidgetId;
               return (

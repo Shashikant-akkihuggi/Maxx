@@ -14,7 +14,7 @@ import type {
   WorkspaceWidgetPlacement,
   WorkspaceWidgetSize,
 } from "@max/types";
-import { DEFAULT_WORKSPACE_THEME_ID, isWorkspaceThemeId } from "@max/ui";
+import { DEFAULT_WORKSPACE_THEME_ID, isAnyWorkspaceThemeId, isWorkspaceThemeId } from "@max/ui";
 import {
   collection,
   doc,
@@ -35,6 +35,7 @@ import {
   loadWorkspacePreferences,
   sanitizeWorkspaceName,
   saveWorkspacePreferences,
+  saveWorkspaceThemePreference,
 } from "@/workspace/services/workspace-preferences.service";
 import type {
   CustomWorkspaceConfigInput,
@@ -43,6 +44,7 @@ import type {
   UserWorkspaceRecord,
 } from "@/workspace/types/workspace.types";
 import { buildAutoSelectedWorkspaceConfig } from "@/workspace/utils/module-merger";
+import { isValidHexColor, normalizeHex, resolveHybridProfileTheme } from "@/workspace/utils/profile-themes";
 
 const USERS_COLLECTION = "users";
 const WORKSPACES_SUBCOLLECTION = "workspaces";
@@ -292,21 +294,55 @@ function normalizeStatus(value: unknown): WorkspaceStatus {
   return value === "archived" ? "archived" : "active";
 }
 
-function normalizeThemeConfig(value: unknown): WorkspaceThemeConfig {
+function normalizeThemeConfig(
+  value: unknown,
+  fallbackProfiles?: readonly WorkspaceProfileType[],
+): WorkspaceThemeConfig {
   if (value && typeof value === "object") {
     const rec = value as Record<string, unknown>;
-    const themeId = isWorkspaceThemeId(rec.themeId) ? rec.themeId : DEFAULT_WORKSPACE_THEME_ID;
-    const accentColor =
-      typeof rec.accentColor === "string" && /^#[0-9a-fA-F]{6}$/.test(rec.accentColor)
-        ? rec.accentColor
-        : undefined;
-    const colorScheme =
-      rec.colorScheme === "light" || rec.colorScheme === "dark" ? rec.colorScheme : undefined;
-    return {
-      themeId,
-      ...(accentColor ? { accentColor } : {}),
-      ...(colorScheme ? { colorScheme } : {}),
-    };
+    const themeId = isAnyWorkspaceThemeId(rec.themeId)
+      ? rec.themeId
+      : DEFAULT_WORKSPACE_THEME_ID;
+    const out: WorkspaceThemeConfig = { themeId };
+
+    if (typeof rec.presetId === "string" && rec.presetId.trim()) {
+      out.presetId = rec.presetId.trim().slice(0, 64);
+    }
+    if (isValidHexColor(rec.accentColor)) out.accentColor = normalizeHex(rec.accentColor);
+    if (isValidHexColor(rec.secondaryAccent)) out.secondaryAccent = normalizeHex(rec.secondaryAccent);
+    if (isValidHexColor(rec.backgroundColor)) out.backgroundColor = normalizeHex(rec.backgroundColor);
+    if (isValidHexColor(rec.surfaceColor)) out.surfaceColor = normalizeHex(rec.surfaceColor);
+    if (isValidHexColor(rec.textColor)) out.textColor = normalizeHex(rec.textColor);
+    if (rec.colorScheme === "light" || rec.colorScheme === "dark") {
+      out.colorScheme = rec.colorScheme;
+    }
+    if (
+      rec.typography === "sans" ||
+      rec.typography === "mono" ||
+      rec.typography === "academic" ||
+      rec.typography === "geometric"
+    ) {
+      out.typography = rec.typography;
+    }
+    if (rec.radius === "sharp" || rec.radius === "balanced" || rec.radius === "rounded") {
+      out.radius = rec.radius;
+    }
+    if (rec.density === "compact" || rec.density === "comfortable" || rec.density === "spacious") {
+      out.density = rec.density;
+    }
+    if (typeof rec.isHybrid === "boolean") {
+      out.isHybrid = rec.isHybrid;
+    }
+    if (Array.isArray(rec.contributingProfiles) && rec.contributingProfiles.length > 0) {
+      const validProfiles = normalizeProfiles(rec.contributingProfiles);
+      if (validProfiles.length > 0) {
+        out.contributingProfiles = validProfiles;
+      }
+    }
+    return out;
+  }
+  if (fallbackProfiles && fallbackProfiles.length > 0) {
+    return resolveHybridProfileTheme(fallbackProfiles);
   }
   return { themeId: DEFAULT_WORKSPACE_THEME_ID };
 }
@@ -400,7 +436,10 @@ function mapWorkspaceDoc(
     customSections: normalizeSections(data.customSections),
     customCategories: normalizeCategories(data.customCategories),
     layout: normalizeLayout(data.layout),
-    themeConfig: normalizeThemeConfig(data.themeConfig),
+    themeConfig: normalizeThemeConfig(
+      data.themeConfig,
+      kind === "custom" ? profiles : undefined,
+    ),
     sidebarConfig: normalizeSidebarConfig(data.sidebarConfig, modules),
     automationConfig: normalizeAutomationConfig(data.automationConfig),
     integrations: normalizeIntegrations(data.integrations),
@@ -501,7 +540,7 @@ function buildWorkspaceRecordFromInput(params: {
       customSections: normalizeSections(autoCfg.customSections),
       customCategories: normalizeCategories(autoCfg.customCategories),
       layout: normalizeLayout(autoCfg.layout),
-      themeConfig: normalizeThemeConfig(autoCfg.themeConfig),
+      themeConfig: normalizeThemeConfig(autoCfg.themeConfig, profiles),
       sidebarConfig: normalizeSidebarConfig(autoCfg.sidebarConfig, modules),
       automationConfig: normalizeAutomationConfig(autoCfg.automationConfig),
       integrations: normalizeIntegrations(autoCfg.integrations),
@@ -535,7 +574,7 @@ function buildWorkspaceRecordFromInput(params: {
     customSections: normalizeSections(cfg?.customSections),
     customCategories: normalizeCategories(cfg?.customCategories),
     layout: normalizeLayout(cfg?.layout),
-    themeConfig: normalizeThemeConfig(cfg?.themeConfig),
+    themeConfig: normalizeThemeConfig(cfg?.themeConfig, profiles),
     sidebarConfig: normalizeSidebarConfig(cfg?.sidebarConfig, modules),
     automationConfig: normalizeAutomationConfig(cfg?.automationConfig),
     integrations: normalizeIntegrations(cfg?.integrations),
@@ -593,11 +632,15 @@ function serializeWorkspaceForFirestore(record: UserWorkspaceRecord): Record<str
 }
 
 function syncWorkspacePrefs(uid: string, record: UserWorkspaceRecord): void {
-  const currentPrefs = loadWorkspacePreferences(uid);
-  const nextThemeId = isWorkspaceThemeId(record.themeConfig?.themeId)
-    ? record.themeConfig.themeId
-    : currentPrefs.themeId;
-  saveWorkspacePreferences({ name: record.name, themeId: nextThemeId }, uid);
+  saveWorkspaceThemePreference(uid, record.id, record.themeConfig);
+  // Keep user-level prebuilt preferences isolated from custom workspace themes.
+  if (record.kind === "prebuilt") {
+    const currentPrefs = loadWorkspacePreferences(uid);
+    const nextThemeId = isWorkspaceThemeId(record.themeConfig?.themeId)
+      ? record.themeConfig.themeId
+      : currentPrefs.themeId;
+    saveWorkspacePreferences({ name: record.name, themeId: nextThemeId }, uid);
+  }
 }
 
 /**

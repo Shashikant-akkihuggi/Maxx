@@ -15,7 +15,8 @@ const CLICK_TOLERANCE_PX = 5;
  * workspace themes on drag-release, click/tap, or keyboard Enter/Space.
  */
 export function PullCord() {
-  const { theme, themeIndex, totalThemes, cycleTheme } = useWorkspaceTheme();
+  const { theme, themeIndex, totalThemes, activeThemeLabel, isPrebuiltTheme, cycleTheme } =
+    useWorkspaceTheme();
   const [pullPx, setPullPx] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -89,10 +90,14 @@ export function PullCord() {
           className="h-2 w-2 rounded-full bg-primary"
           aria-hidden="true"
         />
-        <span className="text-xs font-medium text-foreground">{theme.name}</span>
-        <span className="text-[11px] text-muted-foreground">
-          {themeIndex + 1}/{totalThemes}
+        <span className="text-xs font-medium text-foreground" data-testid="active-theme-label">
+          {isPrebuiltTheme ? theme.name : activeThemeLabel}
         </span>
+        {isPrebuiltTheme && (
+          <span className="text-[11px] text-muted-foreground">
+            {themeIndex + 1}/{totalThemes}
+          </span>
+        )}
       </div>
 
       <div className="max-pull-cord-anchor">

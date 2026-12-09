@@ -1,6 +1,7 @@
 import type { WorkspaceAutomationConfig } from "@max/types";
 import { CUSTOM_MODULE_CATALOG } from "@/workspace/data/custom-module-catalog";
 import { getWorkspaceProfileOption } from "@/workspace/data/profiles";
+import { resolveHybridProfileTheme } from "@/workspace/utils/profile-themes";
 import type {
   CustomWorkspaceConfigInput,
   DashboardWidgetId,
@@ -144,7 +145,7 @@ export function buildAutoSelectedWorkspaceConfig(params: {
       customSections: [],
       customCategories: [],
       layout: "standard",
-      themeConfig: { themeId: "obsidian-crimson", accentColor: "#A31C1B", colorScheme: "dark" },
+      themeConfig: resolveHybridProfileTheme(["blank"]),
       sidebarConfig: { showGroups: true, compact: false, pinnedModuleIds: [] },
       automationConfig: {
         aiAssistance: false,
@@ -187,7 +188,6 @@ export function buildAutoSelectedWorkspaceConfig(params: {
     order: idx,
   }));
 
-  const primaryProfile = getWorkspaceProfileOption(nonBlank[0]);
   const automationConfig: WorkspaceAutomationConfig = {
     aiAssistance: enabledModules.includes("ai-coach"),
     smartReminders: true,
@@ -212,11 +212,7 @@ export function buildAutoSelectedWorkspaceConfig(params: {
     ],
     customCategories: merge.suggestedCategories,
     layout: "standard",
-    themeConfig: {
-      themeId: nonBlank[0] === "developer" ? "midnight-steel" : "obsidian-crimson",
-      accentColor: primaryProfile.accentHex,
-      colorScheme: "dark",
-    },
+    themeConfig: resolveHybridProfileTheme(uniqueProfiles),
     sidebarConfig: {
       showGroups: true,
       compact: false,

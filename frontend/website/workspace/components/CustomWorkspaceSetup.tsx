@@ -13,8 +13,9 @@ import type {
   WorkspaceWidgetPlacement,
   WorkspaceWidgetSize,
 } from "@max/types";
-import { WORKSPACE_THEMES, Button, Input, Spinner, cn } from "@max/ui";
+import { Button, Input, Spinner, cn } from "@max/ui";
 
+import { WorkspaceThemeCustomizer } from "@/workspace/components/WorkspaceThemeCustomizer";
 import {
   CUSTOM_MODULE_CATALOG,
   getCustomModuleDefinition,
@@ -34,6 +35,7 @@ import {
   buildAutoSelectedWorkspaceConfig,
   mergeWorkspaceProfiles,
 } from "@/workspace/utils/module-merger";
+import { resolveHybridProfileTheme } from "@/workspace/utils/profile-themes";
 
 const WIDGET_META: Record<DashboardWidgetId, { label: string; description: string }> = {
   summary: {
@@ -97,7 +99,6 @@ const WORKSPACE_ICONS: ReadonlyArray<{ id: string; label: string; glyph: string 
   { id: "personal", label: "Life", glyph: "●" },
 ];
 
-const ACCENT_PRESETS: readonly string[] = ["#A31C1B", "#289662", "#0EA5E9", "#8B5CF6", "#F59E0B", "#F5F3EF"];
 const WIDGET_SIZES: readonly WorkspaceWidgetSize[] = ["sm", "md", "lg"];
 
 function defaultSizeForWidget(id: DashboardWidgetId): WorkspaceWidgetSize {
@@ -214,13 +215,7 @@ export function CustomWorkspaceSetup({
   const [themeConfig, setThemeConfig] = useState<WorkspaceThemeConfig>(() => {
     if (!isCreate && workspace?.themeConfig) return workspace.themeConfig;
     if (initialConfig?.themeConfig) return initialConfig.themeConfig;
-    return {
-      themeId: nonBlankProfiles[0] === "developer" ? "midnight-steel" : "obsidian-crimson",
-      accentColor: nonBlankProfiles[0]
-        ? getWorkspaceProfileOption(nonBlankProfiles[0]).accentHex
-        : "#A31C1B",
-      colorScheme: "dark",
-    };
+    return resolveHybridProfileTheme(profiles);
   });
 
   const [sidebarConfig, setSidebarConfig] = useState<WorkspaceSidebarConfig>(() => {
@@ -593,7 +588,7 @@ export function CustomWorkspaceSetup({
                     {mod.category}
                   </span>
                   {contributors.length > 0 && (
-                    <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                    <span className="rounded border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
                       From {contributors.map((p) => getWorkspaceProfileOption(p).shortLabel).join(", ")}
                     </span>
                   )}
@@ -871,102 +866,54 @@ export function CustomWorkspaceSetup({
         </div>
       </section>
 
-      {/* 4. Theme Configuration & 5. Automation Configuration */}
-      <section className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-2.5">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            4. Theme &amp; appearance
-          </h3>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {WORKSPACE_THEMES.map((t) => {
-              const selected = themeConfig.themeId === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  aria-pressed={selected}
-                  data-testid={`custom-theme-${t.id}`}
-                  disabled={submitting}
-                  onClick={() =>
-                    setThemeConfig({
-                      themeId: t.id,
-                      accentColor: t.swatches.accent,
-                      colorScheme: t.colorScheme,
-                    })
-                  }
-                  className={cn(
-                    "flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition-colors",
-                    selected
-                      ? "border-primary bg-primary/10 text-foreground"
-                      : "border-border bg-background-secondary text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  <span
-                    className="h-3.5 w-3.5 shrink-0 rounded-full border border-border"
-                    style={{ backgroundColor: t.swatches.accent }}
-                  />
-                  <span className="truncate font-medium">{t.name}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-[11px] text-muted-foreground">Accent:</span>
-            {ACCENT_PRESETS.map((hex) => (
-              <button
-                key={hex}
-                type="button"
-                aria-label={`Select accent color ${hex}`}
-                onClick={() => setThemeConfig((prev) => ({ ...prev, accentColor: hex }))}
-                className={cn(
-                  "h-5 w-5 rounded-full border transition-transform",
-                  themeConfig.accentColor === hex
-                    ? "scale-110 border-foreground ring-2 ring-primary/50"
-                    : "border-border",
-                )}
-                style={{ backgroundColor: hex }}
-              />
-            ))}
-          </div>
-        </div>
+      {/* 4. Theme & Visual Identity Customization */}
+      <section className="space-y-4">
+        <WorkspaceThemeCustomizer
+          value={themeConfig}
+          selectedProfiles={profiles}
+          disabled={submitting}
+          workspaceTitle={name || "Workspace Preview"}
+          onChange={setThemeConfig}
+        />
+      </section>
 
-        <div className="space-y-2.5">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            5. Optional intelligence &amp; automation
-          </h3>
-          <div className="space-y-2 rounded-xl border border-border bg-background-secondary p-3.5 text-xs">
-            {(
-              [
-                { key: "aiAssistance", label: "Local AI Coach assistance (Ollama)", tag: "Active" },
-                {
-                  key: "productivitySummaries",
-                  label: "Automated productivity summaries",
-                  tag: "Active",
-                },
-                { key: "smartReminders", label: "Smart reminders hook", tag: "Planned" },
-                { key: "taskSuggestions", label: "Smart task prioritization hook", tag: "Planned" },
-                { key: "automaticPlanning", label: "AI daily planner hook", tag: "Planned" },
-              ] as const
-            ).map((opt) => (
-              <label key={opt.key} className="flex cursor-pointer items-center justify-between gap-2">
-                <span className="flex items-center gap-2 text-foreground">
-                  <span>{opt.label}</span>
-                  <span className="rounded bg-card px-1.5 py-0.5 text-[9.5px] uppercase text-muted-foreground">
-                    {opt.tag}
-                  </span>
+      {/* 5. Automation Configuration */}
+      <section className="space-y-2.5">
+        <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+          5. Optional intelligence &amp; automation
+        </h3>
+        <div className="grid gap-2 rounded-xl border border-border bg-background-secondary p-3.5 text-xs sm:grid-cols-2">
+          {(
+            [
+              { key: "aiAssistance", label: "Local AI Coach assistance (Ollama)", tag: "Active" },
+              {
+                key: "productivitySummaries",
+                label: "Automated productivity summaries",
+                tag: "Active",
+              },
+              { key: "smartReminders", label: "Smart reminders hook", tag: "Planned" },
+              { key: "taskSuggestions", label: "Smart task prioritization hook", tag: "Planned" },
+              { key: "automaticPlanning", label: "AI daily planner hook", tag: "Planned" },
+            ] as const
+          ).map((opt) => (
+            <label key={opt.key} className="flex cursor-pointer items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-foreground">
+                <span>{opt.label}</span>
+                <span className="rounded bg-card px-1.5 py-0.5 text-[9.5px] uppercase text-muted-foreground">
+                  {opt.tag}
                 </span>
-                <input
-                  type="checkbox"
-                  checked={automationConfig[opt.key]}
-                  disabled={submitting}
-                  onChange={(e) =>
-                    setAutomationConfig((prev) => ({ ...prev, [opt.key]: e.target.checked }))
-                  }
-                  className="h-4 w-4 accent-[#A31C1B]"
-                />
-              </label>
-            ))}
-          </div>
+              </span>
+              <input
+                type="checkbox"
+                checked={automationConfig[opt.key]}
+                disabled={submitting}
+                onChange={(e) =>
+                  setAutomationConfig((prev) => ({ ...prev, [opt.key]: e.target.checked }))
+                }
+                className="h-4 w-4 accent-[#A31C1B]"
+              />
+            </label>
+          ))}
         </div>
       </section>
 

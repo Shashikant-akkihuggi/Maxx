@@ -28,10 +28,26 @@ export interface WorkspaceWidgetPlacement {
   sectionId?: string;
 }
 
+export type WorkspaceTypographyPreset = "sans" | "mono" | "academic" | "geometric";
+
+export type WorkspaceRadiusPreset = "sharp" | "balanced" | "rounded";
+
+export type WorkspaceDensityPreset = "compact" | "comfortable" | "spacious";
+
 export interface WorkspaceThemeConfig {
   themeId: string;
+  presetId?: string;
   accentColor?: string;
+  secondaryAccent?: string;
+  backgroundColor?: string;
+  surfaceColor?: string;
+  textColor?: string;
   colorScheme?: "dark" | "light";
+  typography?: WorkspaceTypographyPreset;
+  radius?: WorkspaceRadiusPreset;
+  density?: WorkspaceDensityPreset;
+  isHybrid?: boolean;
+  contributingProfiles?: WorkspaceProfileType[];
 }
 
 export interface WorkspaceSidebarConfig {

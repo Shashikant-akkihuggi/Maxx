@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 
-import { Button, Container, LoadingState, isWorkspaceThemeId } from "@max/ui";
+import { Button, Container, LoadingState } from "@max/ui";
 
 import { useRouter } from "@/app/use-router";
 import { ProtectedRoute, useAuth } from "@/authentication";
@@ -47,7 +48,7 @@ import type { DashboardWidgetId } from "@/workspace/types/workspace.types";
 function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
   const { user, profile, logout } = useAuth();
   const { navigate } = useRouter();
-  const { themeId, setThemeId } = useWorkspaceTheme();
+  const { activeThemeConfig, cssVars, density, themeId } = useWorkspaceTheme();
 
   const uid = user?.uid ?? null;
   const activeWorkspace = session.activeWorkspace!;
@@ -65,9 +66,6 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
 
   useEffect(() => {
     setWorkspaceName(activeWorkspace.name || loadWorkspacePreferences(uid).name);
-    if (isWorkspaceThemeId(activeWorkspace.themeConfig?.themeId)) {
-      setThemeId(activeWorkspace.themeConfig.themeId);
-    }
     if (activeWorkspace.kind === "custom" && !activeWorkspace.setupCompleted) {
       setEditingCustomSetup(true);
     } else {
@@ -75,15 +73,7 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
     }
     setActiveModule("dashboard");
     setActiveCustomPageId(null);
-  }, [
-    uid,
-    activeWorkspace.id,
-    activeWorkspace.name,
-    activeWorkspace.kind,
-    activeWorkspace.setupCompleted,
-    activeWorkspace.themeConfig?.themeId,
-    setThemeId,
-  ]);
+  }, [uid, activeWorkspace.id, activeWorkspace.name, activeWorkspace.kind, activeWorkspace.setupCompleted]);
 
   useEffect(() => {
     if (
@@ -98,7 +88,9 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
   const handleRename = (nextName: string) => {
     const clean = sanitizeWorkspaceName(nextName);
     setWorkspaceName(clean);
-    saveWorkspacePreferences({ name: clean, themeId }, uid);
+    if (activeWorkspace.kind === "prebuilt") {
+      saveWorkspacePreferences({ name: clean, themeId }, uid);
+    }
     void session.saveWorkspaceSetup({ name: clean });
   };
 
@@ -239,7 +231,9 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
 
   return (
     <div
-      data-workspace-theme={themeId}
+      data-workspace-theme={activeThemeConfig.themeId}
+      data-workspace-density={density}
+      style={cssVars as CSSProperties}
       className="theme-workspace workspace-theme-transition flex min-h-screen bg-background text-foreground"
     >
       <WorkspaceSidebar
@@ -337,9 +331,6 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
                   const updated = await session.saveWorkspaceSetup(config);
                   if (updated) {
                     setWorkspaceName(updated.name);
-                    if (isWorkspaceThemeId(updated.themeConfig?.themeId)) {
-                      setThemeId(updated.themeConfig.themeId);
-                    }
                     setEditingCustomSetup(false);
                     setActiveCustomPageId(null);
                     setActiveModule("dashboard");
@@ -518,7 +509,15 @@ function AuthenticatedWorkspace() {
   }
 
   return (
-    <WorkspaceThemeProvider uid={user?.uid}>
+    <WorkspaceThemeProvider
+      uid={user?.uid}
+      workspaceId={session.activeWorkspace.id}
+      workspaceKind={session.activeWorkspace.kind}
+      workspaceThemeConfig={session.activeWorkspace.themeConfig}
+      onPersistThemeChange={(nextThemeConfig) => {
+        void session.saveWorkspaceSetup({ themeConfig: nextThemeConfig });
+      }}
+    >
       <WorkspaceShell session={session} />
     </WorkspaceThemeProvider>
   );

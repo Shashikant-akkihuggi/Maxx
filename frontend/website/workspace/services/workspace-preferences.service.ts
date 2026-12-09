@@ -1,15 +1,20 @@
-import { DEFAULT_WORKSPACE_THEME_ID, isWorkspaceThemeId } from "@max/ui";
+import { DEFAULT_WORKSPACE_THEME_ID, isAnyWorkspaceThemeId, isWorkspaceThemeId } from "@max/ui";
 import type { WorkspaceThemeId } from "@max/ui";
 
-import type { WorkspacePreferences } from "@/workspace/types/workspace.types";
+import type { WorkspacePreferences, WorkspaceThemeConfig } from "@/workspace/types/workspace.types";
 
 export const DEFAULT_WORKSPACE_NAME = "MAX Workspace";
 export const MAX_WORKSPACE_NAME_LENGTH = 48;
 
 const STORAGE_KEY_PREFIX = "max.workspace.preferences";
+const WORKSPACE_THEME_KEY_PREFIX = "max.workspace.theme";
 
 function getStorageKey(uid?: string | null): string {
   return uid ? `${STORAGE_KEY_PREFIX}.${uid}` : STORAGE_KEY_PREFIX;
+}
+
+function getWorkspaceThemeStorageKey(uid: string | null | undefined, workspaceId: string): string {
+  return `${WORKSPACE_THEME_KEY_PREFIX}.${uid || "anon"}.${workspaceId}`;
 }
 
 export function sanitizeWorkspaceName(raw: string): string {
@@ -60,5 +65,43 @@ export function saveWorkspacePreferences(
 
 export function loadSavedWorkspaceTheme(uid?: string | null): WorkspaceThemeId {
   return loadWorkspacePreferences(uid).themeId;
+}
+
+/**
+ * Saves an independent workspace theme keyed strictly by `(uid, workspaceId)`
+ * so one workspace's visual theme never overrides another workspace or pre-built defaults.
+ */
+export function saveWorkspaceThemePreference(
+  uid: string | null | undefined,
+  workspaceId: string,
+  themeConfig: WorkspaceThemeConfig,
+): void {
+  if (typeof window === "undefined" || !workspaceId) return;
+  try {
+    window.localStorage.setItem(
+      getWorkspaceThemeStorageKey(uid, workspaceId),
+      JSON.stringify(themeConfig),
+    );
+  } catch {
+    // Ignore storage quota or private-mode restrictions gracefully.
+  }
+}
+
+export function loadWorkspaceThemePreference(
+  uid: string | null | undefined,
+  workspaceId: string,
+): WorkspaceThemeConfig | null {
+  if (typeof window === "undefined" || !workspaceId) return null;
+  try {
+    const raw = window.localStorage.getItem(getWorkspaceThemeStorageKey(uid, workspaceId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<WorkspaceThemeConfig>;
+    if (typeof parsed.themeId !== "string" || !isAnyWorkspaceThemeId(parsed.themeId)) {
+      return null;
+    }
+    return parsed as WorkspaceThemeConfig;
+  } catch {
+    return null;
+  }
 }
 
