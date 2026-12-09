@@ -1,7 +1,8 @@
 """Minimal Ollama HTTP client.
 
 Talks to a local Ollama server (default ``http://localhost:11434``) hosting a
-Gemma-class model. Standard library only — no third-party dependency.
+configured instruct model (default ``qwen2.5:1.5b``). Standard library only — no third-party
+dependency.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import urllib.error
 import urllib.request
 
 DEFAULT_BASE_URL = "http://localhost:11434"
-DEFAULT_MODEL = "gemma"
+DEFAULT_MODEL = "qwen2.5:1.5b"
 DEFAULT_TIMEOUT_SECONDS = 120.0
 _PROBE_TIMEOUT_SECONDS = 3.0
 

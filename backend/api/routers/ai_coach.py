@@ -115,7 +115,7 @@ class AiCoachOrchestrationResponse(BaseModel):
 
 @router.get("/status", response_model=AiCoachModelStatus)
 def get_coach_status() -> dict[str, object]:
-    """Report real local Ollama + configured Gemma model readiness."""
+    """Report real local Ollama + configured model readiness."""
     return get_ai_model_status()
 
 

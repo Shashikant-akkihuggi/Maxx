@@ -15,7 +15,7 @@ from recommendations.coach_engine import generate_coach_response  # noqa: E402
 
 
 def get_ai_model_status() -> dict[str, Any]:
-    """Return local Ollama availability and installed Gemma model readiness."""
+    """Return local Ollama availability and configured model readiness."""
     return probe_ollama_status()
 
 

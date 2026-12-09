@@ -1,1 +1,1 @@
-"""Model selection and lifecycle: which Gemma-class model is used and kept warm."""
+"""Model selection and lifecycle: which Ollama model is configured, verified, and kept warm."""
