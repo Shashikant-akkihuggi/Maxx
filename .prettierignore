@@ -1,0 +1,9 @@
+node_modules/
+dist/
+build/
+.turbo/
+coverage/
+target/
+.venv/
+*.md
+pnpm-lock.yaml

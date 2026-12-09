@@ -1,0 +1,75 @@
+rules_version = '2';
+
+// MAX — Cloud Firestore Security Rules
+//
+// Authentication v1:
+// - Default deny across the entire database.
+// - Narrowly scoped access for `users/{userId}` so signed-in users can read,
+//   create, and update only their own profile with strictly validated fields.
+// - Manual deployment required (do not auto-deploy from client scripts).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function allowedUserProfileFields() {
+      return [
+        'uid',
+        'displayName',
+        'email',
+        'photoURL',
+        'providerIds',
+        'createdAt',
+        'updatedAt'
+      ];
+    }
+
+    function hasValidUserProfileTypes() {
+      let data = request.resource.data;
+      return data.uid is string
+        && (data.displayName is string || data.displayName == null)
+        && (data.email is string || data.email == null)
+        && (data.photoURL is string || data.photoURL == null)
+        && data.providerIds is list
+        && data.providerIds.size() <= 10;
+    }
+
+    function isValidUserProfileCreate(userId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedUserProfileFields())
+        && data.keys().hasAll(allowedUserProfileFields())
+        && data.uid == userId
+        && hasValidUserProfileTypes()
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserProfileUpdate() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedUserProfileFields())
+        && data.keys().hasAll(allowedUserProfileFields())
+        && hasValidUserProfileTypes()
+        && data.uid == resource.data.uid
+        && data.createdAt == resource.data.createdAt
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUserProfileCreate(userId);
+      allow update: if isOwner(userId) && isValidUserProfileUpdate();
+      allow delete: if false;
+    }
+
+    // Deny all other reads and writes by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

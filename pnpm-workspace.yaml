@@ -1,0 +1,12 @@
+packages:
+  - "frontend/website"
+  - "frontend/desktop"
+  - "shared/*"
+
+# Dependencies allowed to run install scripts (pnpm >= 11 blocks them by default;
+# reviewed and approved explicitly rather than blanket-allowing every dependency).
+allowBuilds:
+  esbuild: true
+  "@tauri-apps/cli": true
+  "@firebase/util": true
+  protobufjs: false

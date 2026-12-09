@@ -1,0 +1,18 @@
+[project]
+name = "max-ai-engine"
+version = "0.0.0"
+description = "MAX local AI engine — Ollama client, prompts, analysis and recommendations"
+requires-python = ">=3.11"
+# Deliberately dependency-free: the Ollama client uses the standard library only
+# (see ARCHITECTURE.md dependency policy). Add dependencies only when justified.
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

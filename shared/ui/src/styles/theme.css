@@ -1,0 +1,150 @@
+/**
+ * MAX design tokens (@max/ui).
+ *
+ * The single source of truth for MAX's color, radius, shadow and typography
+ * variables. Import once per app (`import "@max/ui/styles"`) before its own
+ * Tailwind entry. Both applications share one token set but stay visually
+ * distinct through theme classes:
+ *
+ *   .theme-marketing  airy, larger radii, softer neutrals — public website
+ *   .theme-workspace  denser, tighter radii               — desktop workspace
+ *
+ * Light-first: the base palette is light; `.dark` provides a dark scheme.
+ */
+
+:root {
+  /* Surfaces */
+  --background: 210 40% 99%;
+  --foreground: 222 47% 11%;
+  --surface: 0 0% 100%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+
+  /* Brand accent — professional blue */
+  --primary: 221 83% 53%;
+  --primary-foreground: 210 40% 98%;
+
+  --secondary: 210 40% 96%;
+  --secondary-foreground: 222 47% 11%;
+
+  --muted: 210 40% 96%;
+  --muted-foreground: 215 16% 47%;
+
+  --accent: 214 95% 95%;
+  --accent-foreground: 221 83% 40%;
+
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 210 40% 98%;
+  --success: 142 71% 45%;
+  --success-foreground: 138 76% 97%;
+  --warning: 38 92% 50%;
+  --warning-foreground: 26 83% 14%;
+
+  /* Borders, inputs, focus */
+  --border: 214 32% 91%;
+  --input: 214 32% 91%;
+  --ring: 221 83% 53%;
+
+  /* Radius */
+  --radius: 0.625rem;
+
+  /* Typography */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Elevation */
+  --shadow-card: 0 1px 2px 0 hsl(222 47% 11% / 0.04), 0 1px 3px 0 hsl(222 47% 11% / 0.06);
+  --shadow-popover: 0 10px 30px -12px hsl(222 47% 11% / 0.25);
+}
+
+.dark {
+  --background: 222 47% 7%;
+  --foreground: 210 40% 98%;
+  --surface: 222 47% 11%;
+  --card: 222 47% 11%;
+  --card-foreground: 210 40% 98%;
+  --popover: 222 47% 11%;
+  --popover-foreground: 210 40% 98%;
+
+  --primary: 217 91% 60%;
+  --primary-foreground: 222 47% 11%;
+
+  --secondary: 217 33% 17%;
+  --secondary-foreground: 210 40% 98%;
+
+  --muted: 217 33% 17%;
+  --muted-foreground: 215 20% 65%;
+
+  --accent: 217 33% 20%;
+  --accent-foreground: 213 94% 88%;
+
+  --destructive: 0 63% 45%;
+  --destructive-foreground: 210 40% 98%;
+  --success: 142 60% 45%;
+  --success-foreground: 138 76% 97%;
+  --warning: 38 92% 55%;
+  --warning-foreground: 26 83% 14%;
+
+  --border: 217 33% 20%;
+  --input: 217 33% 20%;
+  --ring: 217 91% 60%;
+
+  --shadow-card: 0 1px 2px 0 hsl(0 0% 0% / 0.3), 0 1px 3px 0 hsl(0 0% 0% / 0.4);
+  --shadow-popover: 0 10px 30px -12px hsl(0 0% 0% / 0.6);
+}
+
+/* Public marketing website: premium cinematic charcoal / forest-green /
+   crimson theme, airy spacing, larger radii. The deep-green surfaces, subtle
+   crimson accents and controlled highlights keep the interactive 3D water and
+   fluid background clearly visible behind every section. */
+.theme-marketing {
+  /* Surfaces */
+  --background: 0 0% 9%;
+  /* #171717 charcoal black */
+  --foreground: 40 23% 95%;
+  /* #F5F3EF off-white headings */
+  --surface: 153 48% 5%;
+  /* #06110C forest green */
+  --card: 153 48% 5%;
+  /* #06110C forest green */
+  --card-foreground: 40 23% 95%;
+  --popover: 153 48% 5%;
+  --popover-foreground: 40 23% 95%;
+
+  /* Brand accent — crimson red */
+  --primary: 0 72% 37%;
+  /* #A31C1B crimson red */
+  --primary-foreground: 40 23% 95%;
+
+  --secondary: 153 48% 5%;
+  --secondary-foreground: 40 23% 95%;
+
+  --muted: 150 12% 12%;
+  --muted-foreground: 0 0% 82%;
+  /* #D0D0D0 secondary text */
+
+  --accent: 0 38% 18%;
+  --accent-foreground: 0 65% 74%;
+  /* light crimson accents */
+
+  /* Borders, inputs, focus */
+  --border: 153 32% 18%;
+  --input: 153 26% 20%;
+  --ring: 0 72% 45%;
+
+  --radius: 0.875rem;
+
+  /* Elevation — deep cinematic shadows */
+  --shadow-card: 0 1px 2px 0 hsl(0 0% 0% / 0.5), 0 1px 3px 0 hsl(0 0% 0% / 0.6);
+  --shadow-popover: 0 20px 45px -20px hsl(0 0% 0% / 0.75);
+}
+
+/* Desktop productivity workspace: denser, tighter radii, crisper neutrals. */
+.theme-workspace {
+  --background: 210 40% 97%;
+  --muted: 210 40% 95%;
+  --radius: 0.5rem;
+}

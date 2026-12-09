@@ -1,0 +1,27 @@
+{
+  "name": "max",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MAX — local-first, AI-powered personal productivity platform",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev:website": "pnpm --filter @max/website dev",
+    "dev:desktop": "pnpm --filter @max/desktop tauri dev",
+    "dev:api": "uv run --project backend uvicorn api.main:app --reload --app-dir backend",
+    "dev:ai": "uv run --project ai-engine python -m engine",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "^3.3.3",
+    "turbo": "^2.3.3",
+    "typescript": "^5.6.3"
+  }
+}

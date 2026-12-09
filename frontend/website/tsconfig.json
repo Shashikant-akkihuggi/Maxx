@@ -1,0 +1,12 @@
+{
+  "extends": "@max/config/tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"]
+    },
+    "types": ["vite/client", "node"],
+    "noEmit": true
+  },
+  "include": ["app", "lib", "landing-page", "authentication", "vite.config.ts"]
+}
