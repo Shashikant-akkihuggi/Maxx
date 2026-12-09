@@ -39,6 +39,15 @@ export function AuthSplitPage({ mode }: AuthSplitPageProps) {
     }
   }, [isSignup, status]);
 
+  const navigateFromAuth = (target: "/verify-email" | "/app") => {
+    if (
+      typeof window !== "undefined" &&
+      (window.location.pathname === "/login" || window.location.pathname === "/signup")
+    ) {
+      navigate(target, { replace: true });
+    }
+  };
+
   useEffect(() => {
     if (status !== "authenticated" || !user) return;
     if (!user.emailVerified && user.providerIds.includes("password")) {
@@ -84,15 +93,15 @@ export function AuthSplitPage({ mode }: AuthSplitPageProps) {
                 onEmailLogin={async (email, password) => {
                   const result = await signInWithEmail({ email, password });
                   if (!result.user.emailVerified && result.user.providerIds.includes("password")) {
-                    navigate("/verify-email", { replace: true });
+                    navigateFromAuth("/verify-email");
                   } else {
-                    navigate("/app", { replace: true });
+                    navigateFromAuth("/app");
                   }
                 }}
                 onGoogleLogin={async () => {
                   const result = await signInWithGoogle();
                   if (result) {
-                    navigate("/app", { replace: true });
+                    navigateFromAuth("/app");
                   }
                 }}
               />
@@ -136,7 +145,7 @@ export function AuthSplitPage({ mode }: AuthSplitPageProps) {
                 onGoogleSignup={async () => {
                   const result = await signInWithGoogle();
                   if (result) {
-                    navigate("/app", { replace: true });
+                    navigateFromAuth("/app");
                   }
                 }}
               />

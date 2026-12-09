@@ -1,3 +1,19 @@
+import type {
+  WorkspaceAutomationConfig,
+  WorkspaceIntegrationsConfig,
+  WorkspaceKind,
+  WorkspaceLayoutMode,
+  WorkspaceModuleAssignment,
+  WorkspacePageConfig,
+  WorkspaceProfileType,
+  WorkspaceSectionConfig,
+  WorkspaceSetupMode,
+  WorkspaceSidebarConfig,
+  WorkspaceStatus,
+  WorkspaceThemeConfig,
+  WorkspaceWidgetPlacement,
+  WorkspaceWidgetSize,
+} from "@max/types";
 import type { WorkspaceThemeId } from "@max/ui";
 
 export type WorkspaceModuleId =
@@ -9,6 +25,69 @@ export type WorkspaceModuleId =
   | "calendar"
   | "analytics"
   | "ai-coach";
+
+export type FeatureModuleId = Exclude<WorkspaceModuleId, "dashboard">;
+
+export type CustomModuleEngineKind =
+  | "core-tasks"
+  | "core-goals"
+  | "core-habits"
+  | "core-focus"
+  | "core-calendar"
+  | "core-analytics"
+  | "core-ai-coach"
+  | "notes"
+  | "tracker"
+  | "flashcards"
+  | "ledger"
+  | "github"
+  | "custom";
+
+export interface CustomModuleDefinition {
+  id: string;
+  label: string;
+  description: string;
+  category: "Shared" | "Academic" | "Professional" | "Developer" | "Entrepreneur" | "Personal" | "Custom";
+  engine: CustomModuleEngineKind;
+  coreModuleId?: FeatureModuleId;
+  scopeGroup: "shared" | WorkspaceProfileType;
+  profiles: readonly WorkspaceProfileType[];
+  autoSelectEssential: boolean;
+  defaultCategoryTag?: string;
+}
+
+export interface MergedModuleEntry {
+  module: CustomModuleDefinition;
+  contributedBy: WorkspaceProfileType[];
+  enabled: boolean;
+  isDuplicateMerged: boolean;
+  displayOrder: number;
+}
+
+export interface ModuleMergeResult {
+  mergedModules: MergedModuleEntry[];
+  sharedModules: MergedModuleEntry[];
+  profileSpecificModules: Partial<Record<WorkspaceProfileType, MergedModuleEntry[]>>;
+  duplicateMergesDetected: Array<{
+    moduleId: string;
+    label: string;
+    mergedFromProfiles: WorkspaceProfileType[];
+  }>;
+  suggestedWidgets: DashboardWidgetId[];
+  suggestedCategories: string[];
+}
+
+export type DashboardWidgetId =
+  | "summary"
+  | "today-tasks"
+  | "deadlines"
+  | "habits-today"
+  | "focus-timer"
+  | "activity-chart"
+  | "ai-coach"
+  | "module-directory"
+  | "profile-modules"
+  | "notes-quick";
 
 export type WorkspaceModuleGroup = "Overview" | "Workflow" | "Intelligence";
 
@@ -26,6 +105,95 @@ export interface WorkspacePreferences {
   themeId: WorkspaceThemeId;
 }
 
+export interface UserWorkspaceRecord {
+  id: string;
+  ownerId: string;
+  name: string;
+  description: string;
+  icon: string;
+  kind: WorkspaceKind;
+  selectedProfiles: WorkspaceProfileType[];
+  setupMode?: WorkspaceSetupMode;
+  status: WorkspaceStatus;
+  isDefault: boolean;
+  enabledModules: string[];
+  moduleConfigs: WorkspaceModuleAssignment[];
+  dashboardWidgets: DashboardWidgetId[];
+  widgetConfig: WorkspaceWidgetPlacement[];
+  customSections: WorkspaceSectionConfig[];
+  customCategories: string[];
+  layout: WorkspaceLayoutMode;
+  themeConfig: WorkspaceThemeConfig;
+  sidebarConfig: WorkspaceSidebarConfig;
+  automationConfig: WorkspaceAutomationConfig;
+  integrations: WorkspaceIntegrationsConfig;
+  pages: WorkspacePageConfig[];
+  setupCompleted: boolean;
+}
+
+export interface CustomWorkspaceConfigInput {
+  name: string;
+  description?: string;
+  icon?: string;
+  selectedProfiles?: WorkspaceProfileType[];
+  setupMode?: WorkspaceSetupMode;
+  enabledModules: string[];
+  moduleConfigs?: WorkspaceModuleAssignment[];
+  dashboardWidgets: DashboardWidgetId[];
+  widgetConfig?: WorkspaceWidgetPlacement[];
+  customSections?: WorkspaceSectionConfig[];
+  customCategories?: string[];
+  layout: WorkspaceLayoutMode;
+  themeConfig?: WorkspaceThemeConfig;
+  sidebarConfig?: WorkspaceSidebarConfig;
+  automationConfig?: WorkspaceAutomationConfig;
+  integrations?: WorkspaceIntegrationsConfig;
+  pages?: WorkspacePageConfig[];
+  setupCompleted: boolean;
+}
+
+export type WorkspaceItemEntryType = "note" | "tracker" | "ledger" | "flashcard";
+
+export interface WorkspaceItemRecord {
+  id: string;
+  ownerId: string;
+  workspaceId: string;
+  moduleId: string;
+  entryType: WorkspaceItemEntryType;
+  title: string;
+  content: string;
+  status: string;
+  priority: "low" | "medium" | "high" | "urgent" | null;
+  category: string;
+  dueDate: string | null;
+  amount: number | null;
+  entryKind: "revenue" | "expense" | null;
+  progress: number | null;
+  tags: string[];
+  metadata: Record<string, string | number | boolean>;
+  createdAtIso: string | null;
+  updatedAtIso: string | null;
+}
+
+export interface WorkspaceItemInput {
+  workspaceId: string;
+  moduleId: string;
+  entryType: WorkspaceItemEntryType;
+  title: string;
+  content?: string;
+  status?: string;
+  priority?: "low" | "medium" | "high" | "urgent" | null;
+  category?: string;
+  dueDate?: string | null;
+  amount?: number | null;
+  entryKind?: "revenue" | "expense" | null;
+  progress?: number | null;
+  tags?: string[];
+  metadata?: Record<string, string | number | boolean>;
+}
+
+export type WorkspaceSessionStatus = "loading" | "needs_onboarding" | "ready" | "error";
+
 export interface WorkspaceThemeContextValue {
   themeId: WorkspaceThemeId;
   theme: ReturnType<typeof import("@max/ui").getWorkspaceTheme>;
@@ -34,3 +202,17 @@ export interface WorkspaceThemeContextValue {
   setThemeId: (id: WorkspaceThemeId) => void;
   cycleTheme: () => void;
 }
+
+export type {
+  WorkspaceAutomationConfig,
+  WorkspaceIntegrationsConfig,
+  WorkspaceModuleAssignment,
+  WorkspacePageConfig,
+  WorkspaceProfileType,
+  WorkspaceSectionConfig,
+  WorkspaceSetupMode,
+  WorkspaceSidebarConfig,
+  WorkspaceThemeConfig,
+  WorkspaceWidgetPlacement,
+  WorkspaceWidgetSize,
+};

@@ -1,12 +1,27 @@
-import { Button, Logo, SidebarNav, type NavItem } from "@max/ui";
+import { Button, Logo, SidebarNav, cn, type NavItem } from "@max/ui";
 
 import { WorkspaceModuleIcon } from "@/workspace/components/WorkspaceModuleIcon";
+import { getCustomModuleDefinition } from "@/workspace/data/custom-module-catalog";
 import { WORKSPACE_MODULES } from "@/workspace/data/modules";
-import type { WorkspaceModuleId } from "@/workspace/types/workspace.types";
+import type {
+  WorkspaceModuleId,
+  WorkspacePageConfig,
+} from "@/workspace/types/workspace.types";
+
+const CORE_MODULE_ID_SET = new Set<string>(WORKSPACE_MODULES.map((m) => m.id));
 
 export interface WorkspaceSidebarProps {
-  activeModule: WorkspaceModuleId;
-  onSelectModule: (id: WorkspaceModuleId) => void;
+  activeModule: string;
+  onSelectModule: (id: string) => void;
+  visibleModules?: readonly string[];
+  showGroups?: boolean;
+  compact?: boolean;
+  customPages?: readonly WorkspacePageConfig[];
+  activeCustomPageId?: string | null;
+  onSelectCustomPage?: (pageId: string) => void;
+  activeWorkspaceName: string;
+  workspaceCount?: number;
+  onOpenWorkspaceManager?: () => void;
   userName: string;
   userEmail: string | null;
   onLogout: () => void;
@@ -15,10 +30,19 @@ export interface WorkspaceSidebarProps {
   onCloseMobile: () => void;
 }
 
-/** Shared sidebar navigation (desktop rail + responsive mobile drawer). */
+/** Shared sidebar navigation (desktop rail + mobile drawer + workspace switcher). */
 export function WorkspaceSidebar({
   activeModule,
   onSelectModule,
+  visibleModules,
+  showGroups = true,
+  compact = false,
+  customPages = [],
+  activeCustomPageId = null,
+  onSelectCustomPage,
+  activeWorkspaceName,
+  workspaceCount = 1,
+  onOpenWorkspaceManager,
   userName,
   userEmail,
   onLogout,
@@ -26,17 +50,77 @@ export function WorkspaceSidebar({
   mobileOpen,
   onCloseMobile,
 }: WorkspaceSidebarProps) {
-  const navItems: NavItem[] = WORKSPACE_MODULES.map((mod) => ({
-    id: mod.id,
-    label: mod.label,
-    group: mod.group === "Overview" ? undefined : mod.group,
-    icon: <WorkspaceModuleIcon moduleId={mod.id} />,
-  }));
+  const coreToRender = visibleModules
+    ? WORKSPACE_MODULES.filter((mod) => mod.id === "dashboard" || visibleModules.includes(mod.id))
+    : WORKSPACE_MODULES;
+
+  const specializedIds = visibleModules
+    ? visibleModules.filter((id) => !CORE_MODULE_ID_SET.has(id))
+    : [];
+
+  const extraPages = customPages.filter((p) => p.id !== "overview");
+
+  const navItems: NavItem[] = [
+    ...coreToRender.map((mod) => ({
+      id: mod.id,
+      label: mod.label,
+      group: !showGroups || mod.group === "Overview" ? undefined : mod.group,
+      icon: <WorkspaceModuleIcon moduleId={mod.id as WorkspaceModuleId} />,
+    })),
+    ...specializedIds.map((modId) => {
+      const def = getCustomModuleDefinition(modId);
+      const label = def
+        ? def.label
+        : modId.replace(/^custom-/, "").replace(/-/g, " ");
+      const groupName = showGroups
+        ? def
+          ? `${def.category} Modules`
+          : "Custom Modules"
+        : undefined;
+      return {
+        id: modId,
+        label,
+        group: groupName,
+        icon: <WorkspaceModuleIcon moduleId="tasks" />,
+      };
+    }),
+    ...extraPages.map((page) => ({
+      id: `page:${page.id}`,
+      label: page.title,
+      group: showGroups ? "Pages" : undefined,
+      icon: <WorkspaceModuleIcon moduleId="dashboard" />,
+    })),
+  ];
+
+  const activeNavId = activeCustomPageId ? `page:${activeCustomPageId}` : activeModule;
 
   const handleSelect = (id: string) => {
-    onSelectModule(id as WorkspaceModuleId);
+    if (id.startsWith("page:") && onSelectCustomPage) {
+      onSelectCustomPage(id.slice(5));
+    } else {
+      onSelectModule(id);
+    }
     onCloseMobile();
   };
+
+  const switcherButton = onOpenWorkspaceManager ? (
+    <button
+      type="button"
+      data-testid="workspace-switcher-button"
+      onClick={onOpenWorkspaceManager}
+      className="mt-3 flex w-full items-center justify-between gap-2 rounded-lg border border-sidebar-border bg-card px-2.5 py-1.5 text-left text-xs transition-colors hover:border-primary/50"
+    >
+      <div className="min-w-0">
+        <div className="truncate font-semibold text-foreground">{activeWorkspaceName}</div>
+        <div className="text-[10px] text-muted-foreground">
+          {workspaceCount} {workspaceCount === 1 ? "workspace" : "workspaces"} · Switch / Manage
+        </div>
+      </div>
+      <span aria-hidden="true" className="text-muted-foreground">
+        ⇅
+      </span>
+    </button>
+  ) : null;
 
   const initial = userName.trim().charAt(0).toUpperCase() || "M";
 
@@ -79,9 +163,7 @@ export function WorkspaceSidebar({
           <polyline points="16 17 21 12 16 7" />
           <line x1="21" x2="9" y1="12" y2="12" />
         </svg>
-        <span className="sr-only sm:not-sr-only">
-          {isLoggingOut ? "…" : "Out"}
-        </span>
+        <span className="sr-only sm:not-sr-only">{isLoggingOut ? "…" : "Out"}</span>
       </button>
     </div>
   );
@@ -90,10 +172,15 @@ export function WorkspaceSidebar({
     <>
       <SidebarNav
         items={navItems}
-        activeId={activeModule}
+        activeId={activeNavId}
         onSelect={handleSelect}
-        className="hidden md:flex"
-        header={<Logo size={22} />}
+        className={cn("hidden md:flex", compact && "w-52")}
+        header={
+          <div className="w-full">
+            <Logo size={22} />
+            {switcherButton}
+          </div>
+        }
         footer={footer}
       />
 
@@ -108,22 +195,25 @@ export function WorkspaceSidebar({
           <div className="relative z-10 flex h-full">
             <SidebarNav
               items={navItems}
-              activeId={activeModule}
+              activeId={activeNavId}
               onSelect={handleSelect}
               className="h-full shadow-popover"
               header={
-                <div className="flex w-full items-center justify-between">
-                  <Logo size={22} />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label="Close menu"
-                    onClick={onCloseMobile}
-                    className="h-7 px-2 text-xs"
-                  >
-                    ✕
-                  </Button>
+                <div className="w-full">
+                  <div className="flex w-full items-center justify-between">
+                    <Logo size={22} />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label="Close menu"
+                      onClick={onCloseMobile}
+                      className="h-7 px-2 text-xs"
+                    >
+                      ✕
+                    </Button>
+                  </div>
+                  {switcherButton}
                 </div>
               }
               footer={footer}

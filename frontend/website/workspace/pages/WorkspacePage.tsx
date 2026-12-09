@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Container } from "@max/ui";
+import { Button, Container, LoadingState, isWorkspaceThemeId } from "@max/ui";
 
 import { useRouter } from "@/app/use-router";
 import { ProtectedRoute, useAuth } from "@/authentication";
@@ -10,11 +10,14 @@ import { AnalyticsView } from "@/workspace/analytics/components/AnalyticsView";
 import { useProductivityAnalytics } from "@/workspace/analytics/hooks/useProductivityAnalytics";
 import { CalendarView } from "@/workspace/calendar/components/CalendarView";
 import { useCalendarEvents } from "@/workspace/calendar/hooks/useCalendarEvents";
+import { CustomWorkspaceSetup } from "@/workspace/components/CustomWorkspaceSetup";
 import { PullCord } from "@/workspace/components/PullCord";
 import { WorkspaceDashboard } from "@/workspace/components/WorkspaceDashboard";
+import { WorkspaceManagerModal } from "@/workspace/components/WorkspaceManagerModal";
 import { WorkspaceNameEditor } from "@/workspace/components/WorkspaceNameEditor";
 import { WorkspaceSidebar } from "@/workspace/components/WorkspaceSidebar";
 import { WorkspaceThemeProvider } from "@/workspace/context/WorkspaceThemeProvider";
+import { getCustomModuleDefinition } from "@/workspace/data/custom-module-catalog";
 import { getWorkspaceModule } from "@/workspace/data/modules";
 import { FocusView } from "@/workspace/focus/components/FocusView";
 import { useFocusSessions } from "@/workspace/focus/hooks/useFocusSessions";
@@ -22,7 +25,16 @@ import { GoalsView } from "@/workspace/goals/components/GoalsView";
 import { useGoals } from "@/workspace/goals/hooks/useGoals";
 import { HabitsView } from "@/workspace/habits/components/HabitsView";
 import { useHabits } from "@/workspace/habits/hooks/useHabits";
+import { useWorkspaceItems } from "@/workspace/hooks/useWorkspaceItems";
+import {
+  useWorkspaceSession,
+  type UseWorkspaceSessionResult,
+} from "@/workspace/hooks/useWorkspaceSession";
 import { useWorkspaceTheme } from "@/workspace/hooks/useWorkspaceTheme";
+import { FinanceLedgerView } from "@/workspace/modules/FinanceLedgerView";
+import { GitHubWorkspaceView } from "@/workspace/modules/GitHubWorkspaceView";
+import { ModularTrackerView } from "@/workspace/modules/ModularTrackerView";
+import { NotesWorkspaceView } from "@/workspace/modules/NotesWorkspaceView";
 import {
   loadWorkspacePreferences,
   sanitizeWorkspaceName,
@@ -30,29 +42,64 @@ import {
 } from "@/workspace/services/workspace-preferences.service";
 import { TasksView } from "@/workspace/tasks/components/TasksView";
 import { useTasks } from "@/workspace/tasks/hooks/useTasks";
-import type { WorkspaceModuleId } from "@/workspace/types/workspace.types";
+import type { DashboardWidgetId } from "@/workspace/types/workspace.types";
 
-function WorkspaceShell() {
+function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
   const { user, profile, logout } = useAuth();
   const { navigate } = useRouter();
-  const { themeId } = useWorkspaceTheme();
+  const { themeId, setThemeId } = useWorkspaceTheme();
 
   const uid = user?.uid ?? null;
+  const activeWorkspace = session.activeWorkspace!;
   const [workspaceName, setWorkspaceName] = useState<string>(
-    () => loadWorkspacePreferences(uid).name,
+    () => activeWorkspace.name || loadWorkspacePreferences(uid).name,
   );
-  const [activeModule, setActiveModule] = useState<WorkspaceModuleId>("dashboard");
+  const [activeModule, setActiveModule] = useState<string>("dashboard");
+  const [activeCustomPageId, setActiveCustomPageId] = useState<string | null>(null);
+  const [editingCustomSetup, setEditingCustomSetup] = useState(
+    () => activeWorkspace.kind === "custom" && !activeWorkspace.setupCompleted,
+  );
+  const [managerOpen, setManagerOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
-    setWorkspaceName(loadWorkspacePreferences(uid).name);
-  }, [uid]);
+    setWorkspaceName(activeWorkspace.name || loadWorkspacePreferences(uid).name);
+    if (isWorkspaceThemeId(activeWorkspace.themeConfig?.themeId)) {
+      setThemeId(activeWorkspace.themeConfig.themeId);
+    }
+    if (activeWorkspace.kind === "custom" && !activeWorkspace.setupCompleted) {
+      setEditingCustomSetup(true);
+    } else {
+      setEditingCustomSetup(false);
+    }
+    setActiveModule("dashboard");
+    setActiveCustomPageId(null);
+  }, [
+    uid,
+    activeWorkspace.id,
+    activeWorkspace.name,
+    activeWorkspace.kind,
+    activeWorkspace.setupCompleted,
+    activeWorkspace.themeConfig?.themeId,
+    setThemeId,
+  ]);
+
+  useEffect(() => {
+    if (
+      activeWorkspace.kind === "custom" &&
+      activeModule !== "dashboard" &&
+      !activeWorkspace.enabledModules.includes(activeModule)
+    ) {
+      setActiveModule("dashboard");
+    }
+  }, [activeWorkspace.kind, activeWorkspace.enabledModules, activeModule]);
 
   const handleRename = (nextName: string) => {
     const clean = sanitizeWorkspaceName(nextName);
     setWorkspaceName(clean);
     saveWorkspacePreferences({ name: clean, themeId }, uid);
+    void session.saveWorkspaceSetup({ name: clean });
   };
 
   const handleLogout = async () => {
@@ -66,12 +113,29 @@ function WorkspaceShell() {
   };
 
   const displayName = profile?.displayName || user?.displayName || "MAX Member";
-  const activeMeta = getWorkspaceModule(activeModule);
+  const specializedMeta = getCustomModuleDefinition(activeModule);
+  const activeLabel = specializedMeta
+    ? specializedMeta.label
+    : activeModule.startsWith("custom-")
+      ? activeModule.replace(/^custom-/, "").replace(/-/g, " ")
+      : getWorkspaceModule(
+          activeModule as
+            | "dashboard"
+            | "tasks"
+            | "goals"
+            | "habits"
+            | "focus"
+            | "calendar"
+            | "analytics"
+            | "ai-coach",
+        ).label;
+
   const taskState = useTasks(uid);
   const goalState = useGoals(uid, taskState.tasks);
   const habitState = useHabits(uid);
   const focusState = useFocusSessions(uid);
   const calendarState = useCalendarEvents(uid);
+  const itemsState = useWorkspaceItems(uid, activeWorkspace.id);
   const analyticsReport = useProductivityAnalytics({
     tasks: taskState.tasks,
     goals: goalState.goals,
@@ -79,6 +143,7 @@ function WorkspaceShell() {
     habitCompletions: habitState.completions,
     focusSessions: focusState.sessions,
   });
+
   const coachState = useAiCoach({
     uid,
     userProfile: uid
@@ -88,7 +153,7 @@ function WorkspaceShell() {
           email: profile?.email ?? user?.email ?? null,
         }
       : null,
-    workspaceId: uid ? `ws-${uid}` : "default",
+    workspaceId: activeWorkspace.id,
     tasks: taskState.tasks,
     goals: goalState.goals,
     habits: habitState.habits,
@@ -117,6 +182,61 @@ function WorkspaceShell() {
     },
   });
 
+  const renderSpecializedModuleView = () => {
+    const def = getCustomModuleDefinition(activeModule);
+    const title = def?.label ?? activeLabel;
+    const desc = def?.description ?? "Custom modular workspace capability.";
+    const engine = def?.engine ?? "custom";
+
+    if (engine === "notes") {
+      return (
+        <NotesWorkspaceView
+          moduleId={activeModule}
+          moduleLabel={title}
+          moduleDescription={desc}
+          defaultCategory={def?.defaultCategoryTag}
+          itemsState={itemsState}
+          onBackToDashboard={() => setActiveModule("dashboard")}
+        />
+      );
+    }
+
+    if (engine === "ledger") {
+      return (
+        <FinanceLedgerView
+          moduleId={activeModule}
+          moduleLabel={title}
+          itemsState={itemsState}
+          onBackToDashboard={() => setActiveModule("dashboard")}
+        />
+      );
+    }
+
+    if (engine === "github") {
+      return (
+        <GitHubWorkspaceView
+          integrations={activeWorkspace.integrations}
+          onSaveIntegrations={async (next) => {
+            await session.saveWorkspaceSetup({ integrations: next });
+          }}
+          onBackToDashboard={() => setActiveModule("dashboard")}
+        />
+      );
+    }
+
+    return (
+      <ModularTrackerView
+        moduleId={activeModule}
+        moduleLabel={title}
+        moduleDescription={desc}
+        engineType={engine === "flashcards" ? "flashcards" : engine === "custom" ? "custom" : "tracker"}
+        defaultCategory={def?.defaultCategoryTag}
+        itemsState={itemsState}
+        onBackToDashboard={() => setActiveModule("dashboard")}
+      />
+    );
+  };
+
   return (
     <div
       data-workspace-theme={themeId}
@@ -124,7 +244,28 @@ function WorkspaceShell() {
     >
       <WorkspaceSidebar
         activeModule={activeModule}
-        onSelectModule={setActiveModule}
+        onSelectModule={(modId) => {
+          setEditingCustomSetup(false);
+          setActiveCustomPageId(null);
+          setActiveModule(modId);
+        }}
+        visibleModules={
+          activeWorkspace.kind === "custom"
+            ? ["dashboard", ...activeWorkspace.enabledModules]
+            : undefined
+        }
+        showGroups={activeWorkspace.sidebarConfig.showGroups}
+        compact={activeWorkspace.sidebarConfig.compact}
+        customPages={activeWorkspace.kind === "custom" ? activeWorkspace.pages : []}
+        activeCustomPageId={activeCustomPageId}
+        onSelectCustomPage={(pageId) => {
+          setEditingCustomSetup(false);
+          setActiveModule("dashboard");
+          setActiveCustomPageId(pageId);
+        }}
+        activeWorkspaceName={workspaceName}
+        workspaceCount={session.activeWorkspaces.length}
+        onOpenWorkspaceManager={() => setManagerOpen(true)}
         userName={displayName}
         userEmail={user?.email ?? null}
         onLogout={handleLogout}
@@ -162,20 +303,60 @@ function WorkspaceShell() {
                 /
               </span>
               <span className="hidden truncate text-xs font-medium text-muted-foreground sm:inline">
-                {activeMeta.label}
+                {activeLabel}
               </span>
             </div>
 
-            <div className="relative h-12 shrink-0">
-              <PullCord />
+            <div className="flex items-center gap-3">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setManagerOpen(true)}
+                className="hidden h-7 text-xs sm:inline-flex"
+              >
+                Workspaces ({session.activeWorkspaces.length})
+              </Button>
+              <div className="relative h-12 shrink-0">
+                <PullCord />
+              </div>
             </div>
           </Container>
         </header>
 
         <main className="flex-1 py-8">
           <Container className="max-w-5xl">
-            {activeModule === "dashboard" ? (
+            {activeWorkspace.kind === "custom" &&
+            (!activeWorkspace.setupCompleted || editingCustomSetup) ? (
+              <CustomWorkspaceSetup
+                mode="edit"
+                workspace={activeWorkspace}
+                submitting={session.submitting}
+                error={session.error}
+                onSave={async (config) => {
+                  const updated = await session.saveWorkspaceSetup(config);
+                  if (updated) {
+                    setWorkspaceName(updated.name);
+                    if (isWorkspaceThemeId(updated.themeConfig?.themeId)) {
+                      setThemeId(updated.themeConfig.themeId);
+                    }
+                    setEditingCustomSetup(false);
+                    setActiveCustomPageId(null);
+                    setActiveModule("dashboard");
+                  }
+                }}
+                onCancel={
+                  activeWorkspace.setupCompleted ? () => setEditingCustomSetup(false) : undefined
+                }
+              />
+            ) : activeModule === "dashboard" ? (
               <WorkspaceDashboard
+                workspace={activeWorkspace}
+                customPage={
+                  activeCustomPageId
+                    ? activeWorkspace.pages.find((p) => p.id === activeCustomPageId) ?? null
+                    : null
+                }
                 workspaceName={workspaceName}
                 taskState={taskState}
                 goalState={goalState}
@@ -184,7 +365,26 @@ function WorkspaceShell() {
                 calendarEvents={calendarState.events}
                 analyticsReport={analyticsReport}
                 coachState={coachState}
-                onSelectModule={setActiveModule}
+                workspaceItems={itemsState.items}
+                onSelectModule={(modId) => {
+                  setActiveCustomPageId(null);
+                  setActiveModule(modId);
+                }}
+                onOpenCustomSetup={
+                  activeWorkspace.kind === "custom"
+                    ? () => setEditingCustomSetup(true)
+                    : undefined
+                }
+                onSaveWidgetLayout={
+                  activeWorkspace.kind === "custom"
+                    ? async (nextWidgets) => {
+                        await session.saveWorkspaceSetup({
+                          widgetConfig: nextWidgets,
+                          dashboardWidgets: nextWidgets.map((w) => w.id as DashboardWidgetId),
+                        });
+                      }
+                    : undefined
+                }
               />
             ) : activeModule === "tasks" ? (
               <TasksView
@@ -218,7 +418,7 @@ function WorkspaceShell() {
                 habitCompletions={habitState.completions}
                 focusSessions={focusState.sessions}
                 onBackToDashboard={() => setActiveModule("dashboard")}
-                onOpenModule={setActiveModule}
+                onOpenModule={(m) => setActiveModule(m)}
               />
             ) : activeModule === "analytics" ? (
               <AnalyticsView
@@ -231,29 +431,100 @@ function WorkspaceShell() {
                 }
                 onBackToDashboard={() => setActiveModule("dashboard")}
               />
-            ) : (
+            ) : activeModule === "ai-coach" ? (
               <AiCoachView
                 coachState={coachState}
                 onBackToDashboard={() => setActiveModule("dashboard")}
               />
+            ) : (
+              renderSpecializedModuleView()
             )}
           </Container>
         </main>
       </div>
+
+      <WorkspaceManagerModal
+        open={managerOpen}
+        onClose={() => setManagerOpen(false)}
+        session={session}
+        userDisplayName={profile?.displayName ?? user?.displayName ?? null}
+        onWorkspaceActivated={() => {
+          setEditingCustomSetup(false);
+          setActiveModule("dashboard");
+          setActiveCustomPageId(null);
+        }}
+      />
     </div>
   );
 }
 
 function AuthenticatedWorkspace() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const { navigate } = useRouter();
+  const session = useWorkspaceSession(user?.uid ?? null);
+
+  useEffect(() => {
+    if (session.status === "needs_onboarding") {
+      navigate("/onboarding/workspace", { replace: true });
+    }
+  }, [session.status, navigate]);
+
+  if (session.status === "loading" || session.status === "needs_onboarding") {
+    return (
+      <div className="min-h-screen bg-[#06110C] text-[#F5F3EF]">
+        <LoadingState
+          fullscreen
+          label={
+            session.status === "needs_onboarding"
+              ? "Opening workspace setup…"
+              : "Loading your MAX workspace…"
+          }
+        />
+      </div>
+    );
+  }
+
+  if (session.status === "error" || !session.activeWorkspace) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#171717] px-4 text-center text-[#F5F3EF]">
+        <div className="max-w-md space-y-4 rounded-2xl border border-white/10 bg-[#06110C] p-6">
+          <h1 className="text-lg font-semibold">Unable to initialize workspace</h1>
+          <p className="text-xs text-[#D0D0D0]">
+            {session.error || "Please retry loading your MAX workspace."}
+          </p>
+          <div className="flex justify-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void session.refresh()}
+              className="bg-[#A31C1B] text-[#F5F3EF] hover:bg-[#b82221]"
+            >
+              Retry
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                void logout().then(() => navigate("/login", { replace: true }));
+              }}
+            >
+              Sign out
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <WorkspaceThemeProvider uid={user?.uid}>
-      <WorkspaceShell />
+      <WorkspaceShell session={session} />
     </WorkspaceThemeProvider>
   );
 }
 
-/** Protected pre-built MAX workspace mounted at /app. */
+/** Protected MAX workspace shell mounted at /app. */
 export function WorkspacePage() {
   return (
     <ProtectedRoute requireVerifiedEmail>

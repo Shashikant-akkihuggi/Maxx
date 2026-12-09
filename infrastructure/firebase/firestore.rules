@@ -3,7 +3,8 @@ rules_version = '2';
 // MAX — Cloud Firestore Security Rules
 //
 // - Default deny across the entire database.
-// - Narrowly scoped access for `users/{userId}` profiles.
+// - Narrowly scoped access for `users/{userId}` profiles and onboarding state.
+// - Narrowly scoped access for `users/{userId}/workspaces/{workspaceId}` workspaces.
 // - Narrowly scoped access for `users/{userId}/tasks/{taskId}` tasks.
 // - Narrowly scoped access for `users/{userId}/goals/{goalId}` goals.
 // - Narrowly scoped access for `users/{userId}/habits/{habitId}` habits.
@@ -28,37 +29,179 @@ service cloud.firestore {
         'email',
         'photoURL',
         'providerIds',
+        'onboardingCompleted',
+        'selectedWorkspaceType',
+        'activeWorkspaceId',
+        'completedAt',
         'createdAt',
         'updatedAt'
       ];
     }
 
-    function hasValidUserProfileTypes() {
+    function requiredUserProfileFields() {
+      return [
+        'uid',
+        'displayName',
+        'email',
+        'photoURL',
+        'providerIds',
+        'createdAt',
+        'updatedAt'
+      ];
+    }
+
+    function hasValidUserProfileTypes(userId) {
       let data = request.resource.data;
       return data.uid is string
         && (data.displayName is string || data.displayName == null)
         && (data.email is string || data.email == null)
         && (data.photoURL is string || data.photoURL == null)
         && data.providerIds is list
-        && data.providerIds.size() <= 10;
+        && data.providerIds.size() <= 10
+        && (!('onboardingCompleted' in data) || data.onboardingCompleted is bool)
+        && (!('selectedWorkspaceType' in data)
+            || data.selectedWorkspaceType == null
+            || data.selectedWorkspaceType in ['custom', 'prebuilt'])
+        && (!('activeWorkspaceId' in data)
+            || data.activeWorkspaceId == null
+            || (data.activeWorkspaceId is string
+                && data.activeWorkspaceId.size() >= 1
+                && data.activeWorkspaceId.size() <= 128))
+        && (!('onboardingCompleted' in data)
+            || data.onboardingCompleted == false
+            || (data.activeWorkspaceId is string
+                && data.selectedWorkspaceType in ['custom', 'prebuilt']
+                && ('completedAt' in data)
+                && data.completedAt != null
+                && existsAfter(/databases/$(database)/documents/users/$(userId)/workspaces/$(data.activeWorkspaceId))));
     }
 
     function isValidUserProfileCreate(userId) {
       let data = request.resource.data;
       return data.keys().hasOnly(allowedUserProfileFields())
-        && data.keys().hasAll(allowedUserProfileFields())
+        && data.keys().hasAll(requiredUserProfileFields())
         && data.uid == userId
-        && hasValidUserProfileTypes()
+        && hasValidUserProfileTypes(userId)
+        && (!('completedAt' in data)
+            || data.completedAt == null
+            || (data.onboardingCompleted == true && data.completedAt == request.time))
         && data.createdAt == request.time
         && data.updatedAt == request.time;
     }
 
-    function isValidUserProfileUpdate() {
+    function isValidUserProfileUpdate(userId) {
       let data = request.resource.data;
       return data.keys().hasOnly(allowedUserProfileFields())
-        && data.keys().hasAll(allowedUserProfileFields())
-        && hasValidUserProfileTypes()
+        && data.keys().hasAll(requiredUserProfileFields())
+        && hasValidUserProfileTypes(userId)
         && data.uid == resource.data.uid
+        && data.createdAt == resource.data.createdAt
+        && (!('onboardingCompleted' in resource.data)
+            || resource.data.onboardingCompleted != true
+            || data.onboardingCompleted == true)
+        && (!('completedAt' in data)
+            || data.completedAt == null
+            || data.completedAt == request.time
+            || (('completedAt' in resource.data) && data.completedAt == resource.data.completedAt))
+        && data.updatedAt == request.time;
+    }
+
+    function requiredWorkspaceFields() {
+      return [
+        'id',
+        'ownerId',
+        'name',
+        'kind',
+        'status',
+        'isDefault',
+        'enabledModules',
+        'dashboardWidgets',
+        'layout',
+        'setupCompleted',
+        'createdAt',
+        'updatedAt'
+      ];
+    }
+
+    function allowedWorkspaceFields() {
+      return [
+        'id',
+        'ownerId',
+        'name',
+        'description',
+        'icon',
+        'kind',
+        'selectedProfiles',
+        'setupMode',
+        'status',
+        'isDefault',
+        'enabledModules',
+        'moduleConfigs',
+        'dashboardWidgets',
+        'widgetConfig',
+        'customSections',
+        'customCategories',
+        'layout',
+        'themeConfig',
+        'sidebarConfig',
+        'automationConfig',
+        'integrations',
+        'pages',
+        'setupCompleted',
+        'createdAt',
+        'updatedAt'
+      ];
+    }
+
+    function hasValidWorkspaceFields(workspaceId) {
+      let data = request.resource.data;
+      return data.id is string && data.id == workspaceId
+        && data.ownerId is string
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 48
+        && (!('description' in data) || (data.description is string && data.description.size() <= 240))
+        && (!('icon' in data) || (data.icon is string && data.icon.size() <= 32))
+        && data.kind in ['custom', 'prebuilt']
+        && (!('selectedProfiles' in data) || (data.selectedProfiles is list && data.selectedProfiles.size() <= 6))
+        && (!('setupMode' in data) || data.setupMode in ['manual', 'auto'])
+        && data.status in ['active', 'archived']
+        && data.isDefault is bool
+        && data.enabledModules is list && data.enabledModules.size() <= 64
+        && (!('moduleConfigs' in data) || (data.moduleConfigs is list && data.moduleConfigs.size() <= 64))
+        && data.dashboardWidgets is list && data.dashboardWidgets.size() <= 24
+        && (!('widgetConfig' in data) || (data.widgetConfig is list && data.widgetConfig.size() <= 24))
+        && (!('customSections' in data) || (data.customSections is list && data.customSections.size() <= 16))
+        && (!('customCategories' in data) || (data.customCategories is list && data.customCategories.size() <= 24))
+        && data.layout in ['standard', 'compact', 'focus']
+        && (!('themeConfig' in data) || (data.themeConfig is map && data.themeConfig.themeId is string))
+        && (!('sidebarConfig' in data)
+            || (data.sidebarConfig is map
+                && data.sidebarConfig.showGroups is bool
+                && data.sidebarConfig.compact is bool
+                && data.sidebarConfig.pinnedModuleIds is list
+                && data.sidebarConfig.pinnedModuleIds.size() <= 48))
+        && (!('automationConfig' in data) || data.automationConfig is map)
+        && (!('integrations' in data) || data.integrations is map)
+        && (!('pages' in data) || (data.pages is list && data.pages.size() <= 12))
+        && data.setupCompleted is bool;
+    }
+
+    function isValidWorkspaceCreate(userId, workspaceId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedWorkspaceFields())
+        && data.keys().hasAll(requiredWorkspaceFields())
+        && data.ownerId == userId
+        && hasValidWorkspaceFields(workspaceId)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkspaceUpdate(workspaceId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedWorkspaceFields())
+        && data.keys().hasAll(requiredWorkspaceFields())
+        && hasValidWorkspaceFields(workspaceId)
+        && data.ownerId == resource.data.ownerId
+        && data.kind == resource.data.kind
         && data.createdAt == resource.data.createdAt
         && data.updatedAt == request.time;
     }
@@ -66,6 +209,7 @@ service cloud.firestore {
     function allowedTaskFields() {
       return [
         'ownerId',
+        'workspaceId',
         'title',
         'description',
         'status',
@@ -101,6 +245,7 @@ service cloud.firestore {
     function hasValidTaskFields() {
       let data = request.resource.data;
       return data.ownerId is string
+        && (!('workspaceId' in data) || data.workspaceId == null || (data.workspaceId is string && data.workspaceId.size() <= 128))
         && data.title is string
         && data.title.size() >= 1
         && data.title.size() <= 160
@@ -416,12 +561,105 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function allowedWorkspaceItemFields() {
+      return [
+        'ownerId',
+        'workspaceId',
+        'moduleId',
+        'entryType',
+        'title',
+        'content',
+        'status',
+        'priority',
+        'category',
+        'dueDate',
+        'amount',
+        'entryKind',
+        'progress',
+        'tags',
+        'metadata',
+        'createdAt',
+        'updatedAt'
+      ];
+    }
+
+    function requiredWorkspaceItemFields() {
+      return [
+        'ownerId',
+        'workspaceId',
+        'moduleId',
+        'entryType',
+        'title',
+        'content',
+        'status',
+        'category',
+        'tags',
+        'createdAt',
+        'updatedAt'
+      ];
+    }
+
+    function hasValidWorkspaceItemFields() {
+      let data = request.resource.data;
+      return data.ownerId is string
+        && data.workspaceId is string && data.workspaceId.size() >= 1 && data.workspaceId.size() <= 128
+        && data.moduleId is string && data.moduleId.size() >= 1 && data.moduleId.size() <= 64
+        && data.entryType in ['note', 'tracker', 'ledger', 'flashcard']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.content is string && data.content.size() <= 10000
+        && data.status is string && data.status.size() <= 32
+        && data.category is string && data.category.size() <= 48
+        && (!('priority' in data) || data.priority == null || data.priority in ['low', 'medium', 'high', 'urgent'])
+        && (!('dueDate' in data) || data.dueDate == null || (data.dueDate is string && data.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('amount' in data) || data.amount == null || data.amount is number)
+        && (!('entryKind' in data) || data.entryKind == null || data.entryKind in ['revenue', 'expense'])
+        && (!('progress' in data) || data.progress == null || (data.progress is number && data.progress >= 0 && data.progress <= 100))
+        && data.tags is list && data.tags.size() <= 12
+        && (!('metadata' in data) || data.metadata is map);
+    }
+
+    function isValidWorkspaceItemCreate(userId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedWorkspaceItemFields())
+        && data.keys().hasAll(requiredWorkspaceItemFields())
+        && data.ownerId == userId
+        && hasValidWorkspaceItemFields()
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkspaceItemUpdate() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedWorkspaceItemFields())
+        && data.keys().hasAll(requiredWorkspaceItemFields())
+        && hasValidWorkspaceItemFields()
+        && data.ownerId == resource.data.ownerId
+        && data.workspaceId == resource.data.workspaceId
+        && data.moduleId == resource.data.moduleId
+        && data.createdAt == resource.data.createdAt
+        && data.updatedAt == request.time;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
       allow create: if isOwner(userId) && isValidUserProfileCreate(userId);
-      allow update: if isOwner(userId) && isValidUserProfileUpdate();
+      allow update: if isOwner(userId) && isValidUserProfileUpdate(userId);
       allow delete: if false;
+
+      match /workspaces/{workspaceId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidWorkspaceCreate(userId, workspaceId);
+        allow update: if isOwner(userId) && isValidWorkspaceUpdate(workspaceId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /workspace-items/{itemId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidWorkspaceItemCreate(userId);
+        allow update: if isOwner(userId) && isValidWorkspaceItemUpdate();
+        allow delete: if isOwner(userId);
+      }
 
       match /tasks/{taskId} {
         allow get, list: if isOwner(userId);

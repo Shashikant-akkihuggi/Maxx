@@ -5,13 +5,109 @@
 
 export type WorkspaceKind = "prebuilt" | "custom";
 
+export type WorkspaceProfileType =
+  | "student"
+  | "professional"
+  | "developer"
+  | "entrepreneur"
+  | "personal"
+  | "blank";
+
+export type WorkspaceSetupMode = "manual" | "auto";
+
+export type WorkspaceStatus = "active" | "archived";
+
+export type WorkspaceLayoutMode = "standard" | "compact" | "focus";
+
+export type WorkspaceWidgetSize = "sm" | "md" | "lg";
+
+export interface WorkspaceWidgetPlacement {
+  id: string;
+  size: WorkspaceWidgetSize;
+  order: number;
+  sectionId?: string;
+}
+
+export interface WorkspaceThemeConfig {
+  themeId: string;
+  accentColor?: string;
+  colorScheme?: "dark" | "light";
+}
+
+export interface WorkspaceSidebarConfig {
+  showGroups: boolean;
+  compact: boolean;
+  pinnedModuleIds: string[];
+}
+
+export interface WorkspacePageConfig {
+  id: string;
+  title: string;
+  layout: WorkspaceLayoutMode;
+  widgetIds: string[];
+}
+
+export interface WorkspaceSectionConfig {
+  id: string;
+  title: string;
+  order: number;
+  collapsed?: boolean;
+}
+
+export interface WorkspaceAutomationConfig {
+  aiAssistance: boolean;
+  smartReminders: boolean;
+  taskSuggestions: boolean;
+  automaticPlanning: boolean;
+  productivitySummaries: boolean;
+}
+
+export interface WorkspaceModuleAssignment {
+  moduleId: string;
+  enabled: boolean;
+  displayOrder: number;
+  contributedBy: WorkspaceProfileType[];
+  customCategory?: string;
+}
+
+export interface WorkspaceIntegrationsConfig {
+  githubUsername?: string;
+  githubRepo?: string;
+}
+
 export interface Workspace {
   id: string;
   ownerId: string;
   name: string;
+  description?: string;
+  icon?: string;
   kind: WorkspaceKind;
+  selectedProfiles?: WorkspaceProfileType[];
+  setupMode?: WorkspaceSetupMode;
+  status?: WorkspaceStatus;
+  isDefault?: boolean;
+  enabledModules?: string[];
+  moduleConfigs?: WorkspaceModuleAssignment[];
+  dashboardWidgets?: string[];
+  widgetConfig?: WorkspaceWidgetPlacement[];
+  customSections?: WorkspaceSectionConfig[];
+  customCategories?: string[];
+  layout?: WorkspaceLayoutMode;
+  themeConfig?: WorkspaceThemeConfig;
+  sidebarConfig?: WorkspaceSidebarConfig;
+  automationConfig?: WorkspaceAutomationConfig;
+  integrations?: WorkspaceIntegrationsConfig;
+  pages?: WorkspacePageConfig[];
+  setupCompleted?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface OnboardingState {
+  onboardingCompleted: boolean;
+  selectedWorkspaceType: WorkspaceKind | null;
+  activeWorkspaceId: string | null;
+  completedAt: string | null;
 }
 
 export type TaskStatus = "todo" | "in_progress" | "completed";

@@ -5,7 +5,7 @@ import {
   VerifyEmailPage,
 } from "@/authentication";
 import { LandingPage } from "@/landing-page";
-import { WorkspacePage } from "@/workspace";
+import { WorkspaceOnboardingPage, WorkspacePage } from "@/workspace";
 
 import { RouterProvider } from "./router";
 import { useRouter } from "./use-router";
@@ -22,6 +22,8 @@ function AppRoutes() {
       return <ForgotPasswordPage />;
     case "/verify-email":
       return <VerifyEmailPage />;
+    case "/onboarding/workspace":
+      return <WorkspaceOnboardingPage />;
     case "/app":
       return <WorkspacePage />;
     default:

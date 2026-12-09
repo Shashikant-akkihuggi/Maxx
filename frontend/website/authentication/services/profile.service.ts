@@ -1,3 +1,4 @@
+import type { WorkspaceKind } from "@max/types";
 import type { User } from "firebase/auth";
 import { doc, getDoc, runTransaction, serverTimestamp } from "firebase/firestore";
 import type { Timestamp } from "firebase/firestore";
@@ -15,6 +16,10 @@ function extractProviderIds(user: User): string[] {
   return Array.from(new Set(ids));
 }
 
+function parseWorkspaceKind(value: unknown): WorkspaceKind | null {
+  return value === "custom" || value === "prebuilt" ? value : null;
+}
+
 function mapSnapshotToProfile(uid: string, data: Record<string, unknown>): UserProfile {
   return {
     uid: typeof data.uid === "string" ? data.uid : uid,
@@ -24,6 +29,13 @@ function mapSnapshotToProfile(uid: string, data: Record<string, unknown>): UserP
     providerIds: Array.isArray(data.providerIds)
       ? data.providerIds.filter((item): item is string => typeof item === "string")
       : [],
+    onboardingCompleted: data.onboardingCompleted === true,
+    selectedWorkspaceType: parseWorkspaceKind(data.selectedWorkspaceType),
+    activeWorkspaceId:
+      typeof data.activeWorkspaceId === "string" && data.activeWorkspaceId.trim().length > 0
+        ? data.activeWorkspaceId
+        : null,
+    completedAt: (data.completedAt as Timestamp | undefined) ?? null,
     createdAt: (data.createdAt as Timestamp | undefined) ?? null,
     updatedAt: (data.updatedAt as Timestamp | undefined) ?? null,
   };
@@ -80,6 +92,10 @@ export async function ensureUserProfile(
       email: user.email ?? null,
       photoURL: user.photoURL ?? null,
       providerIds,
+      onboardingCompleted: false,
+      selectedWorkspaceType: null,
+      activeWorkspaceId: null,
+      completedAt: null,
       createdAt: null,
       updatedAt: null,
     };

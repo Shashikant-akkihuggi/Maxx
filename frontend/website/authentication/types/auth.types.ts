@@ -1,7 +1,13 @@
+import type { WorkspaceKind } from "@max/types";
 import type { Timestamp } from "firebase/firestore";
 
 /** Auth route paths exposed by the public website. */
-export type AuthRoutePath = "/login" | "/signup" | "/forgot-password" | "/verify-email";
+export type AuthRoutePath =
+  | "/login"
+  | "/signup"
+  | "/forgot-password"
+  | "/verify-email"
+  | "/onboarding/workspace";
 
 /** Core user profile stored at `users/{uid}` in Cloud Firestore. */
 export interface UserProfile {
@@ -10,6 +16,10 @@ export interface UserProfile {
   email: string | null;
   photoURL: string | null;
   providerIds: string[];
+  onboardingCompleted: boolean;
+  selectedWorkspaceType: WorkspaceKind | null;
+  activeWorkspaceId: string | null;
+  completedAt: Timestamp | null;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }

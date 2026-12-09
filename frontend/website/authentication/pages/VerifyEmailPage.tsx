@@ -30,9 +30,13 @@ function VerifyEmailContent() {
     setPendingAction("reload");
     try {
       const updated = await reloadSession();
-      if (updated?.emailVerified) {
+      if (
+        updated?.emailVerified &&
+        typeof window !== "undefined" &&
+        window.location.pathname === "/verify-email"
+      ) {
         navigate("/app", { replace: true });
-      } else {
+      } else if (!updated?.emailVerified) {
         setStatusMessage("Your email is not verified yet. Open the link we sent to your inbox.");
       }
     } catch (error) {
