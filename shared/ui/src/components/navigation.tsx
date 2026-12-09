@@ -8,6 +8,7 @@ export interface NavItem {
   icon?: ReactNode;
   href?: string;
   badge?: ReactNode;
+  group?: string;
 }
 
 export interface NavbarProps {
@@ -84,25 +85,48 @@ export function SidebarNav({
   footer,
   className,
 }: SidebarNavProps) {
+  const sections: Array<{ group?: string; items: NavItem[] }> = [];
+  for (const item of items) {
+    const last = sections[sections.length - 1];
+    if (last && last.group === item.group) {
+      last.items.push(item);
+    } else {
+      sections.push({ group: item.group, items: [item] });
+    }
+  }
+
   return (
     <aside
       className={cn(
-        "flex w-64 shrink-0 flex-col border-r border-border bg-card",
+        "flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground",
         className,
       )}
     >
-      {header && <div className="flex h-14 items-center px-4">{header}</div>}
-      <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-        {items.map((item) => (
-          <SidebarNavItem
-            key={item.id}
-            item={item}
-            active={item.id === activeId}
-            onSelect={onSelect}
-          />
+      {header && (
+        <div className="flex h-12 shrink-0 items-center border-b border-sidebar-border px-4">
+          {header}
+        </div>
+      )}
+      <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
+        {sections.map((section, index) => (
+          <div key={section.group ?? `section-${index}`} className="space-y-0.5">
+            {section.group && (
+              <div className="px-2.5 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/75">
+                {section.group}
+              </div>
+            )}
+            {section.items.map((item) => (
+              <SidebarNavItem
+                key={item.id}
+                item={item}
+                active={item.id === activeId}
+                onSelect={onSelect}
+              />
+            ))}
+          </div>
         ))}
       </nav>
-      {footer && <div className="border-t border-border p-3">{footer}</div>}
+      {footer && <div className="border-t border-sidebar-border p-3">{footer}</div>}
     </aside>
   );
 }
@@ -116,24 +140,46 @@ interface SidebarNavItemProps {
 function SidebarNavItem({ item, active, onSelect }: SidebarNavItemProps) {
   const content = (
     <>
-      {item.icon && <span className="shrink-0 [&>svg]:h-4 [&>svg]:w-4">{item.icon}</span>}
+      {active && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-1.5 left-0 w-[2.5px] rounded-full bg-primary"
+        />
+      )}
+      {item.icon && (
+        <span
+          className={cn(
+            "shrink-0 transition-colors [&>svg]:h-[15px] [&>svg]:w-[15px]",
+            active ? "text-primary" : "text-sidebar-foreground/80 group-hover:text-foreground",
+          )}
+        >
+          {item.icon}
+        </span>
+      )}
       <span className="truncate">{item.label}</span>
       {item.badge && <span className="ml-auto">{item.badge}</span>}
     </>
   );
 
   const itemClassName = cn(
-    "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+    "group relative flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     active
-      ? "bg-accent text-accent-foreground"
-      : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+      ? "bg-sidebar-active text-sidebar-active-foreground"
+      : "text-sidebar-foreground hover:bg-sidebar-active/55 hover:text-foreground",
   );
 
   return (
     <a
       href={item.href}
       aria-current={active ? "page" : undefined}
-      onClick={item.href ? undefined : () => onSelect?.(item.id)}
+      onClick={(event) => {
+        if (onSelect) {
+          if (!item.href) event.preventDefault();
+          else event.preventDefault();
+          onSelect(item.id);
+        }
+      }}
       className={itemClassName}
     >
       {content}

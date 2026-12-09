@@ -1,0 +1,117 @@
+/* Interactive hanging pull-cord theme switcher */
+
+.max-pull-cord-anchor {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  user-select: none;
+  touch-action: none;
+}
+
+.max-pull-cord-mount {
+  width: 22px;
+  height: 5px;
+  border-radius: 0 0 6px 6px;
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-top: none;
+  box-shadow: inset 0 -1px 0 hsl(var(--foreground) / 0.1);
+}
+
+.max-pull-cord-button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: transparent;
+  border: none;
+  padding: 0 8px 6px;
+  cursor: grab;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.max-pull-cord-button:active {
+  cursor: grabbing;
+}
+
+.max-pull-cord-button:focus-visible .max-pull-cord-handle {
+  box-shadow:
+    0 0 0 2px hsl(var(--background)),
+    0 0 0 4px hsl(var(--ring)),
+    0 8px 18px -4px hsl(0 0% 0% / 0.45);
+}
+
+.max-pull-cord-string {
+  width: 1.5px;
+  height: calc(18px + var(--cord-pull, 0px));
+  background: linear-gradient(
+    to bottom,
+    hsl(var(--border)),
+    hsl(var(--muted-foreground) / 0.7) 58%,
+    hsl(var(--primary))
+  );
+  border-radius: 999px;
+  transition: height 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.max-pull-cord-button[data-dragging="true"] .max-pull-cord-string {
+  transition: none;
+}
+
+.max-pull-cord-handle {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 16px;
+  height: 24px;
+  border-radius: 999px;
+  background: linear-gradient(
+    160deg,
+    hsl(var(--card)) 0%,
+    hsl(var(--secondary)) 68%,
+    hsl(var(--background-secondary)) 100%
+  );
+  border: 1.5px solid hsl(var(--primary));
+  box-shadow:
+    0 5px 12px -4px hsl(0 0% 0% / 0.45),
+    inset 0 1px 0 hsl(var(--foreground) / 0.16);
+  transition:
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.max-pull-cord-button:hover .max-pull-cord-handle {
+  transform: translateY(2px);
+  box-shadow:
+    0 8px 16px -4px hsl(0 0% 0% / 0.55),
+    0 0 10px -2px hsl(var(--primary) / 0.45);
+}
+
+.max-pull-cord-ridge {
+  width: 6px;
+  height: 1px;
+  border-radius: 999px;
+  background: hsl(var(--muted-foreground) / 0.55);
+}
+
+.max-pull-cord-gem {
+  width: 5px;
+  height: 5px;
+  margin-top: 1.5px;
+  border-radius: 999px;
+  background: hsl(var(--primary));
+  box-shadow: 0 0 6px hsl(var(--primary) / 0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .max-pull-cord-string,
+  .max-pull-cord-handle {
+    transition-duration: 0.01ms !important;
+  }
+}

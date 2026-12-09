@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@max/contracts": "workspace:*",
+    "@max/types": "workspace:*",
     "@max/ui": "workspace:*",
     "@max/utilities": "workspace:*",
     "firebase": "^13.4.0",

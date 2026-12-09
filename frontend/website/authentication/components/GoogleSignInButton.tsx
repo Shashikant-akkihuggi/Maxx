@@ -1,10 +1,11 @@
-import { Button, Spinner } from "@max/ui";
+import { Button, Spinner, cn } from "@max/ui";
 
 export interface GoogleSignInButtonProps {
   onClick: () => void;
   disabled?: boolean;
   loading?: boolean;
   label?: string;
+  className?: string;
 }
 
 /** Branded Google OAuth trigger button with inline loading indicator. */
@@ -13,6 +14,7 @@ export function GoogleSignInButton({
   disabled = false,
   loading = false,
   label = "Continue with Google",
+  className,
 }: GoogleSignInButtonProps) {
   return (
     <Button
@@ -20,7 +22,10 @@ export function GoogleSignInButton({
       variant="outline"
       disabled={disabled || loading}
       onClick={onClick}
-      className="max-glass-chip h-10 w-full gap-2.5 rounded-lg border-white/15 bg-[#111714]/90 text-[#F5F3EF] hover:border-[#2A8A5C]/45 hover:bg-[#17211c] hover:text-[#F5F3EF]"
+      className={cn(
+        "h-10 w-full gap-2.5 rounded-xl border-white/15 bg-[#0e1512]/80 text-[#F5F3EF] transition-all hover:border-[#F5F3EF]/35 hover:bg-[#14201b] hover:text-[#F5F3EF]",
+        className,
+      )}
     >
       {loading ? (
         <Spinner size="sm" className="text-[#F5F3EF]" />
@@ -52,4 +57,3 @@ export function GoogleSignInButton({
     </Button>
   );
 }
-

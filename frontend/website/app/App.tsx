@@ -1,12 +1,11 @@
 import {
-  AccountGatePage,
   AuthProvider,
+  AuthSplitPage,
   ForgotPasswordPage,
-  LoginPage,
-  SignupPage,
   VerifyEmailPage,
 } from "@/authentication";
 import { LandingPage } from "@/landing-page";
+import { WorkspacePage } from "@/workspace";
 
 import { RouterProvider } from "./router";
 import { useRouter } from "./use-router";
@@ -14,17 +13,17 @@ import { useRouter } from "./use-router";
 function AppRoutes() {
   const { pathname } = useRouter();
 
+  if (pathname === "/login" || pathname === "/signup") {
+    return <AuthSplitPage mode={pathname === "/signup" ? "signup" : "login"} />;
+  }
+
   switch (pathname) {
-    case "/login":
-      return <LoginPage />;
-    case "/signup":
-      return <SignupPage />;
     case "/forgot-password":
       return <ForgotPasswordPage />;
     case "/verify-email":
       return <VerifyEmailPage />;
     case "/app":
-      return <AccountGatePage />;
+      return <WorkspacePage />;
     default:
       return <LandingPage />;
   }

@@ -9,6 +9,7 @@ export default {
     "./lib/**/*.{ts,tsx}",
     "./landing-page/**/*.{ts,tsx}",
     "./authentication/**/*.{ts,tsx}",
+    "./workspace/**/*.{ts,tsx}",
     "../../shared/ui/src/**/*.{ts,tsx}",
     "../../shared/utilities/src/**/*.{ts,tsx}",
   ],

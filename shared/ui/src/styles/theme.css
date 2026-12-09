@@ -15,12 +15,28 @@
 :root {
   /* Surfaces */
   --background: 210 40% 99%;
+  --background-secondary: 210 38% 96%;
   --foreground: 222 47% 11%;
   --surface: 0 0% 100%;
   --card: 0 0% 100%;
   --card-foreground: 222 47% 11%;
   --popover: 0 0% 100%;
   --popover-foreground: 222 47% 11%;
+
+  /* Sidebar */
+  --sidebar: 210 38% 97%;
+  --sidebar-foreground: 215 16% 42%;
+  --sidebar-border: 214 32% 91%;
+  --sidebar-active: 214 95% 95%;
+  --sidebar-active-foreground: 221 83% 40%;
+
+  /* Charts */
+  --chart-1: 221 83% 53%;
+  --chart-2: 142 71% 45%;
+  --chart-3: 38 92% 50%;
+  --chart-4: 262 83% 58%;
+  --chart-5: 0 72% 51%;
+  --chart-grid: 214 32% 91%;
 
   /* Brand accent — professional blue */
   --primary: 221 83% 53%;
@@ -62,12 +78,26 @@
 
 .dark {
   --background: 222 47% 7%;
+  --background-secondary: 222 47% 9%;
   --foreground: 210 40% 98%;
   --surface: 222 47% 11%;
   --card: 222 47% 11%;
   --card-foreground: 210 40% 98%;
   --popover: 222 47% 11%;
   --popover-foreground: 210 40% 98%;
+
+  --sidebar: 222 47% 9%;
+  --sidebar-foreground: 215 20% 70%;
+  --sidebar-border: 217 33% 20%;
+  --sidebar-active: 217 33% 20%;
+  --sidebar-active-foreground: 213 94% 88%;
+
+  --chart-1: 217 91% 60%;
+  --chart-2: 142 60% 45%;
+  --chart-3: 38 92% 55%;
+  --chart-4: 262 83% 65%;
+  --chart-5: 0 63% 50%;
+  --chart-grid: 217 33% 20%;
 
   --primary: 217 91% 60%;
   --primary-foreground: 222 47% 11%;
@@ -145,6 +175,237 @@
 /* Desktop productivity workspace: denser, tighter radii, crisper neutrals. */
 .theme-workspace {
   --background: 210 40% 97%;
+  --background-secondary: 210 35% 94%;
   --muted: 210 40% 95%;
-  --radius: 0.5rem;
+  --radius: 0.625rem;
+}
+
+/* ============================================================================
+ * MAX 2.0 — Five Pre-Built Workspace Visual Themes
+ * Scoped via `[data-workspace-theme="..."]` so switching themes cleanly updates
+ * backgrounds, cards, text, accents, borders, buttons, inputs, sidebar and charts.
+ * ============================================================================ */
+
+/* 1. Obsidian Crimson — MAX Signature Dark */
+[data-workspace-theme="obsidian-crimson"] {
+  --background: 0 0% 9%;
+  --background-secondary: 150 10% 6%;
+  --foreground: 40 23% 95%;
+  --surface: 150 7% 12%;
+  --card: 150 7% 12%;
+  --card-foreground: 40 23% 95%;
+  --popover: 150 8% 11%;
+  --popover-foreground: 40 23% 95%;
+
+  --primary: 0 71% 37%;
+  --primary-foreground: 40 23% 95%;
+  --secondary: 150 8% 17%;
+  --secondary-foreground: 40 23% 95%;
+  --muted: 150 6% 16%;
+  --muted-foreground: 0 0% 72%;
+  --accent: 0 42% 20%;
+  --accent-foreground: 40 23% 95%;
+
+  --border: 150 6% 20%;
+  --input: 150 8% 22%;
+  --input-background: 150 10% 9%;
+  --ring: 0 71% 45%;
+
+  --sidebar: 150 10% 7%;
+  --sidebar-foreground: 0 0% 68%;
+  --sidebar-border: 150 6% 15%;
+  --sidebar-active: 0 18% 15%;
+  --sidebar-active-foreground: 40 23% 95%;
+
+  --chart-1: 0 71% 42%;
+  --chart-2: 40 23% 92%;
+  --chart-3: 151 54% 38%;
+  --chart-4: 150 8% 48%;
+  --chart-5: 0 65% 60%;
+  --chart-grid: 150 6% 20%;
+
+  --shadow-card: 0 1px 2px 0 hsl(0 0% 0% / 0.45), 0 8px 24px -12px hsl(0 0% 0% / 0.65);
+  --shadow-popover: 0 20px 45px -20px hsl(0 0% 0% / 0.8);
+}
+
+/* 2. Forest Canopy — Deep Forest Green & Emerald */
+[data-workspace-theme="forest-canopy"] {
+  --background: 153 48% 5%;
+  --background-secondary: 152 46% 8%;
+  --foreground: 40 23% 95%;
+  --surface: 152 44% 9%;
+  --card: 152 44% 9%;
+  --card-foreground: 40 23% 95%;
+  --popover: 152 46% 8%;
+  --popover-foreground: 40 23% 95%;
+
+  --primary: 151 62% 34%;
+  --primary-foreground: 40 23% 95%;
+  --secondary: 152 36% 14%;
+  --secondary-foreground: 40 23% 95%;
+  --muted: 152 34% 13%;
+  --muted-foreground: 152 18% 71%;
+  --accent: 152 45% 17%;
+  --accent-foreground: 152 72% 84%;
+
+  --border: 152 38% 17%;
+  --input: 152 36% 20%;
+  --input-background: 153 46% 7%;
+  --ring: 151 62% 44%;
+
+  --sidebar: 153 50% 4%;
+  --sidebar-foreground: 152 16% 68%;
+  --sidebar-border: 152 36% 13%;
+  --sidebar-active: 152 40% 13%;
+  --sidebar-active-foreground: 40 23% 95%;
+
+  --chart-1: 151 62% 42%;
+  --chart-2: 168 72% 62%;
+  --chart-3: 40 23% 92%;
+  --chart-4: 0 65% 48%;
+  --chart-5: 153 48% 28%;
+  --chart-grid: 152 36% 16%;
+
+  --shadow-card: 0 1px 2px 0 hsl(153 60% 2% / 0.5), 0 10px 28px -12px hsl(153 60% 2% / 0.75);
+  --shadow-popover: 0 20px 45px -20px hsl(153 60% 2% / 0.85);
+}
+
+/* 3. Silver Daylight — Crisp Silver-White & Crimson Studio */
+[data-workspace-theme="silver-daylight"] {
+  --background: 40 23% 95%;
+  --background-secondary: 40 16% 90%;
+  --foreground: 0 0% 9%;
+  --surface: 0 0% 100%;
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 9%;
+
+  --primary: 0 71% 37%;
+  --primary-foreground: 40 23% 95%;
+  --secondary: 40 14% 89%;
+  --secondary-foreground: 0 0% 9%;
+  --muted: 40 14% 91%;
+  --muted-foreground: 30 4% 34%;
+  --accent: 0 55% 94%;
+  --accent-foreground: 0 71% 32%;
+
+  --border: 38 14% 83%;
+  --input: 38 14% 80%;
+  --input-background: 0 0% 100%;
+  --ring: 0 71% 37%;
+
+  --sidebar: 40 16% 92%;
+  --sidebar-foreground: 30 4% 38%;
+  --sidebar-border: 38 14% 84%;
+  --sidebar-active: 38 16% 86%;
+  --sidebar-active-foreground: 0 0% 9%;
+
+  --chart-1: 0 71% 37%;
+  --chart-2: 0 0% 15%;
+  --chart-3: 152 58% 28%;
+  --chart-4: 35 12% 52%;
+  --chart-5: 215 24% 38%;
+  --chart-grid: 38 14% 86%;
+
+  --shadow-card: 0 1px 2px 0 hsl(0 0% 9% / 0.05), 0 6px 20px -10px hsl(0 0% 9% / 0.09);
+  --shadow-popover: 0 16px 36px -14px hsl(0 0% 9% / 0.18);
+}
+
+/* 4. Midnight Steel — Cool Slate & Steel Cyan */
+[data-workspace-theme="midnight-steel"] {
+  --background: 216 28% 7%;
+  --background-secondary: 216 27% 11%;
+  --foreground: 210 40% 96%;
+  --surface: 215 28% 13%;
+  --card: 215 28% 13%;
+  --card-foreground: 210 40% 96%;
+  --popover: 215 28% 12%;
+  --popover-foreground: 210 40% 96%;
+
+  --primary: 199 89% 48%;
+  --primary-foreground: 216 34% 8%;
+  --secondary: 215 24% 18%;
+  --secondary-foreground: 210 40% 96%;
+  --muted: 215 25% 17%;
+  --muted-foreground: 215 16% 68%;
+  --accent: 202 52% 20%;
+  --accent-foreground: 199 92% 76%;
+
+  --border: 215 26% 21%;
+  --input: 215 26% 24%;
+  --input-background: 216 28% 10%;
+  --ring: 199 89% 48%;
+
+  --sidebar: 216 33% 5%;
+  --sidebar-foreground: 215 16% 64%;
+  --sidebar-border: 215 24% 16%;
+  --sidebar-active: 215 30% 15%;
+  --sidebar-active-foreground: 210 40% 96%;
+
+  --chart-1: 199 89% 54%;
+  --chart-2: 235 82% 67%;
+  --chart-3: 158 64% 52%;
+  --chart-4: 0 72% 56%;
+  --chart-5: 214 32% 84%;
+  --chart-grid: 215 24% 19%;
+
+  --shadow-card: 0 1px 2px 0 hsl(216 40% 2% / 0.5), 0 10px 28px -12px hsl(216 40% 2% / 0.75);
+  --shadow-popover: 0 20px 45px -20px hsl(216 40% 2% / 0.85);
+}
+
+/* 5. Ember Noir — Warm Charcoal & Ember Crimson */
+[data-workspace-theme="ember-noir"] {
+  --background: 0 11% 7%;
+  --background-secondary: 0 13% 10%;
+  --foreground: 40 23% 95%;
+  --surface: 4 14% 12%;
+  --card: 4 14% 12%;
+  --card-foreground: 40 23% 95%;
+  --popover: 4 14% 11%;
+  --popover-foreground: 40 23% 95%;
+
+  --primary: 6 69% 52%;
+  --primary-foreground: 40 23% 95%;
+  --secondary: 4 12% 18%;
+  --secondary-foreground: 40 23% 95%;
+  --muted: 4 12% 16%;
+  --muted-foreground: 12 12% 73%;
+  --accent: 6 45% 21%;
+  --accent-foreground: 12 84% 82%;
+
+  --border: 4 16% 20%;
+  --input: 4 16% 23%;
+  --input-background: 0 14% 9%;
+  --ring: 6 69% 52%;
+
+  --sidebar: 0 14% 5%;
+  --sidebar-foreground: 12 10% 66%;
+  --sidebar-border: 4 14% 15%;
+  --sidebar-active: 4 22% 14%;
+  --sidebar-active-foreground: 40 23% 95%;
+
+  --chart-1: 6 69% 54%;
+  --chart-2: 30 76% 58%;
+  --chart-3: 40 23% 92%;
+  --chart-4: 148 32% 44%;
+  --chart-5: 0 71% 37%;
+  --chart-grid: 4 14% 19%;
+
+  --shadow-card: 0 1px 2px 0 hsl(0 20% 2% / 0.5), 0 10px 28px -12px hsl(0 20% 2% / 0.75);
+  --shadow-popover: 0 20px 45px -20px hsl(0 20% 2% / 0.85);
+}
+
+.workspace-theme-transition,
+.workspace-theme-transition * {
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow;
+  transition-duration: 240ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-theme-transition,
+  .workspace-theme-transition * {
+    transition-duration: 0.01ms !important;
+  }
 }

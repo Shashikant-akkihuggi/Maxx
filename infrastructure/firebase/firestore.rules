@@ -2,10 +2,14 @@ rules_version = '2';
 
 // MAX — Cloud Firestore Security Rules
 //
-// Authentication v1:
 // - Default deny across the entire database.
-// - Narrowly scoped access for `users/{userId}` so signed-in users can read,
-//   create, and update only their own profile with strictly validated fields.
+// - Narrowly scoped access for `users/{userId}` profiles.
+// - Narrowly scoped access for `users/{userId}/tasks/{taskId}` tasks.
+// - Narrowly scoped access for `users/{userId}/goals/{goalId}` goals.
+// - Narrowly scoped access for `users/{userId}/habits/{habitId}` habits.
+// - Narrowly scoped access for `users/{userId}/habit-completions/{completionId}` completions.
+// - Narrowly scoped access for `users/{userId}/focus-sessions/{sessionId}` sessions.
+// - Narrowly scoped access for `users/{userId}/calendar-events/{eventId}` events.
 // - Manual deployment required (do not auto-deploy from client scripts).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -59,12 +63,407 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function allowedTaskFields() {
+      return [
+        'ownerId',
+        'title',
+        'description',
+        'status',
+        'priority',
+        'category',
+        'tags',
+        'dueDate',
+        'dueTime',
+        'goalId',
+        'createdAt',
+        'updatedAt',
+        'completedAt'
+      ];
+    }
+
+    function requiredTaskFields() {
+      return [
+        'ownerId',
+        'title',
+        'description',
+        'status',
+        'priority',
+        'category',
+        'tags',
+        'dueDate',
+        'dueTime',
+        'createdAt',
+        'updatedAt',
+        'completedAt'
+      ];
+    }
+
+    function hasValidTaskFields() {
+      let data = request.resource.data;
+      return data.ownerId is string
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && data.description is string
+        && data.description.size() <= 2000
+        && data.status in ['todo', 'in_progress', 'completed']
+        && data.priority in ['low', 'medium', 'high', 'urgent']
+        && data.category is string
+        && data.category.size() <= 48
+        && data.tags is list
+        && data.tags.size() <= 12
+        && (!('goalId' in data) || data.goalId == null || (data.goalId is string && data.goalId.size() <= 128))
+        && (data.dueDate == null || (data.dueDate is string && data.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (data.dueTime == null || (data.dueDate != null && data.dueTime is string && data.dueTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')));
+    }
+
+    function isValidTaskCreate(userId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedTaskFields())
+        && data.keys().hasAll(requiredTaskFields())
+        && data.ownerId == userId
+        && hasValidTaskFields()
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && ((data.status == 'completed' && data.completedAt == request.time)
+            || (data.status != 'completed' && data.completedAt == null));
+    }
+
+    function isValidTaskUpdate() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedTaskFields())
+        && data.keys().hasAll(requiredTaskFields())
+        && hasValidTaskFields()
+        && data.ownerId == resource.data.ownerId
+        && data.createdAt == resource.data.createdAt
+        && data.updatedAt == request.time
+        && ((data.status == 'completed'
+              && (data.completedAt == request.time
+                  || (resource.data.status == 'completed' && data.completedAt == resource.data.completedAt)))
+            || (data.status != 'completed' && data.completedAt == null));
+    }
+
+    function allowedGoalFields() {
+      return [
+        'ownerId',
+        'title',
+        'description',
+        'category',
+        'startDate',
+        'targetDate',
+        'status',
+        'priority',
+        'targetValue',
+        'currentValue',
+        'unit',
+        'progressMode',
+        'milestones',
+        'createdAt',
+        'updatedAt',
+        'completedAt'
+      ];
+    }
+
+    function hasValidGoalFields() {
+      let data = request.resource.data;
+      return data.ownerId is string
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 2000
+        && data.category is string && data.category.size() <= 48
+        && (data.startDate == null || (data.startDate is string && data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (data.targetDate == null || (data.targetDate is string && data.targetDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && data.status in ['not_started', 'in_progress', 'completed', 'paused']
+        && data.priority in ['low', 'medium', 'high', 'urgent']
+        && (data.targetValue is number && data.targetValue > 0 && data.targetValue <= 1000000)
+        && (data.currentValue is number && data.currentValue >= 0 && data.currentValue <= 1000000)
+        && data.unit is string && data.unit.size() <= 24
+        && data.progressMode in ['manual', 'tasks', 'milestones']
+        && data.milestones is list && data.milestones.size() <= 30;
+    }
+
+    function isValidGoalCreate(userId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedGoalFields())
+        && data.keys().hasAll(allowedGoalFields())
+        && data.ownerId == userId
+        && hasValidGoalFields()
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && ((data.status == 'completed' && data.completedAt == request.time)
+            || (data.status != 'completed' && data.completedAt == null));
+    }
+
+    function isValidGoalUpdate() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedGoalFields())
+        && data.keys().hasAll(allowedGoalFields())
+        && hasValidGoalFields()
+        && data.ownerId == resource.data.ownerId
+        && data.createdAt == resource.data.createdAt
+        && data.updatedAt == request.time
+        && ((data.status == 'completed'
+              && (data.completedAt == request.time
+                  || (resource.data.status == 'completed' && data.completedAt == resource.data.completedAt)))
+            || (data.status != 'completed' && data.completedAt == null));
+    }
+
+    function allowedHabitFields() {
+      return [
+        'ownerId',
+        'title',
+        'description',
+        'category',
+        'frequency',
+        'targetDaysOfWeek',
+        'weeklyTarget',
+        'dailyTarget',
+        'startDate',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ];
+    }
+
+    function hasValidHabitFields() {
+      let data = request.resource.data;
+      return data.ownerId is string
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.description is string && data.description.size() <= 1000
+        && data.category is string && data.category.size() <= 48
+        && data.frequency in ['daily', 'weekdays', 'custom']
+        && data.targetDaysOfWeek is list && data.targetDaysOfWeek.size() <= 7
+        && data.weeklyTarget is int && data.weeklyTarget >= 1 && data.weeklyTarget <= 7
+        && data.dailyTarget is int && data.dailyTarget >= 1 && data.dailyTarget <= 100
+        && data.startDate is string && data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.status in ['active', 'archived'];
+    }
+
+    function isValidHabitCreate(userId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedHabitFields())
+        && data.keys().hasAll(allowedHabitFields())
+        && data.ownerId == userId
+        && hasValidHabitFields()
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidHabitUpdate() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedHabitFields())
+        && data.keys().hasAll(allowedHabitFields())
+        && hasValidHabitFields()
+        && data.ownerId == resource.data.ownerId
+        && data.createdAt == resource.data.createdAt
+        && data.updatedAt == request.time;
+    }
+
+    function allowedHabitCompletionFields() {
+      return [
+        'ownerId',
+        'habitId',
+        'date',
+        'count',
+        'notes',
+        'completedAt',
+        'updatedAt'
+      ];
+    }
+
+    function hasValidHabitCompletionFields(completionId) {
+      let data = request.resource.data;
+      return data.ownerId is string
+        && data.habitId is string && data.habitId.size() >= 1 && data.habitId.size() <= 128
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && completionId == data.habitId + '_' + data.date
+        && data.count is int && data.count >= 1 && data.count <= 100
+        && data.notes is string && data.notes.size() <= 500;
+    }
+
+    function isValidHabitCompletionCreate(userId, completionId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedHabitCompletionFields())
+        && data.keys().hasAll(allowedHabitCompletionFields())
+        && data.ownerId == userId
+        && hasValidHabitCompletionFields(completionId)
+        && data.completedAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidHabitCompletionUpdate(completionId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedHabitCompletionFields())
+        && data.keys().hasAll(allowedHabitCompletionFields())
+        && hasValidHabitCompletionFields(completionId)
+        && data.ownerId == resource.data.ownerId
+        && data.habitId == resource.data.habitId
+        && data.date == resource.data.date
+        && data.completedAt == resource.data.completedAt
+        && data.updatedAt == request.time;
+    }
+
+    function allowedFocusSessionFields() {
+      return [
+        'ownerId',
+        'mode',
+        'status',
+        'plannedDurationSeconds',
+        'completedDurationSeconds',
+        'startedAtMs',
+        'pausedAtMs',
+        'accumulatedPausedMs',
+        'date',
+        'taskId',
+        'taskTitle',
+        'notes',
+        'createdAt',
+        'updatedAt',
+        'endedAt'
+      ];
+    }
+
+    function hasValidFocusSessionFields() {
+      let data = request.resource.data;
+      return data.ownerId is string
+        && data.mode in ['focus', 'short_break', 'long_break']
+        && data.status in ['running', 'paused', 'completed', 'cancelled']
+        && data.plannedDurationSeconds is int && data.plannedDurationSeconds >= 60 && data.plannedDurationSeconds <= 14400
+        && data.completedDurationSeconds is int && data.completedDurationSeconds >= 0 && data.completedDurationSeconds <= 14400
+        && data.startedAtMs is int && data.startedAtMs > 0
+        && (data.pausedAtMs == null || (data.pausedAtMs is int && data.pausedAtMs >= data.startedAtMs))
+        && data.accumulatedPausedMs is int && data.accumulatedPausedMs >= 0
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && (data.taskId == null || (data.taskId is string && data.taskId.size() <= 128))
+        && data.taskTitle is string && data.taskTitle.size() <= 160
+        && data.notes is string && data.notes.size() <= 1000;
+    }
+
+    function isValidFocusSessionCreate(userId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedFocusSessionFields())
+        && data.keys().hasAll(allowedFocusSessionFields())
+        && data.ownerId == userId
+        && hasValidFocusSessionFields()
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && ((data.status in ['completed', 'cancelled'] && data.endedAt == request.time)
+            || (data.status in ['running', 'paused'] && data.endedAt == null));
+    }
+
+    function isValidFocusSessionUpdate() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedFocusSessionFields())
+        && data.keys().hasAll(allowedFocusSessionFields())
+        && hasValidFocusSessionFields()
+        && data.ownerId == resource.data.ownerId
+        && data.createdAt == resource.data.createdAt
+        && data.startedAtMs == resource.data.startedAtMs
+        && data.updatedAt == request.time
+        && ((data.status in ['completed', 'cancelled']
+              && resource.data.status in ['running', 'paused']
+              && data.endedAt == request.time)
+            || (data.status in ['running', 'paused'] && data.endedAt == null));
+    }
+
+    function allowedCalendarEventFields() {
+      return [
+        'ownerId',
+        'title',
+        'description',
+        'date',
+        'endDate',
+        'allDay',
+        'startTime',
+        'endTime',
+        'linkedTaskId',
+        'linkedGoalId',
+        'createdAt',
+        'updatedAt'
+      ];
+    }
+
+    function hasValidCalendarEventFields() {
+      let data = request.resource.data;
+      return data.ownerId is string
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 2000
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.endDate is string && data.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.allDay is bool
+        && (data.startTime == null || (!data.allDay && data.startTime is string && data.startTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && (data.endTime == null || (!data.allDay && data.endTime is string && data.endTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && (data.linkedTaskId == null || (data.linkedTaskId is string && data.linkedTaskId.size() <= 128))
+        && (data.linkedGoalId == null || (data.linkedGoalId is string && data.linkedGoalId.size() <= 128));
+    }
+
+    function isValidCalendarEventCreate(userId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedCalendarEventFields())
+        && data.keys().hasAll(allowedCalendarEventFields())
+        && data.ownerId == userId
+        && hasValidCalendarEventFields()
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCalendarEventUpdate() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(allowedCalendarEventFields())
+        && data.keys().hasAll(allowedCalendarEventFields())
+        && hasValidCalendarEventFields()
+        && data.ownerId == resource.data.ownerId
+        && data.createdAt == resource.data.createdAt
+        && data.updatedAt == request.time;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
       allow create: if isOwner(userId) && isValidUserProfileCreate(userId);
       allow update: if isOwner(userId) && isValidUserProfileUpdate();
       allow delete: if false;
+
+      match /tasks/{taskId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidTaskCreate(userId);
+        allow update: if isOwner(userId) && isValidTaskUpdate();
+        allow delete: if isOwner(userId);
+      }
+
+      match /goals/{goalId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidGoalCreate(userId);
+        allow update: if isOwner(userId) && isValidGoalUpdate();
+        allow delete: if isOwner(userId);
+      }
+
+      match /habits/{habitId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidHabitCreate(userId);
+        allow update: if isOwner(userId) && isValidHabitUpdate();
+        allow delete: if isOwner(userId);
+      }
+
+      match /habit-completions/{completionId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidHabitCompletionCreate(userId, completionId);
+        allow update: if isOwner(userId) && isValidHabitCompletionUpdate(completionId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /focus-sessions/{sessionId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidFocusSessionCreate(userId);
+        allow update: if isOwner(userId) && isValidFocusSessionUpdate();
+        allow delete: if isOwner(userId);
+      }
+
+      match /calendar-events/{eventId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidCalendarEventCreate(userId);
+        allow update: if isOwner(userId) && isValidCalendarEventUpdate();
+        allow delete: if isOwner(userId);
+      }
     }
 
     // Deny all other reads and writes by default.

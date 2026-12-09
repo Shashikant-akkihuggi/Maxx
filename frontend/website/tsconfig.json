@@ -8,5 +8,5 @@
     "types": ["vite/client", "node"],
     "noEmit": true
   },
-  "include": ["app", "lib", "landing-page", "authentication", "vite.config.ts"]
+  "include": ["app", "lib", "landing-page", "authentication", "workspace", "vite.config.ts"]
 }
