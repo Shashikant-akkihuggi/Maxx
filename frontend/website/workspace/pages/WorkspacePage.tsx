@@ -81,12 +81,40 @@ function WorkspaceShell() {
   });
   const coachState = useAiCoach({
     uid,
+    userProfile: uid
+      ? {
+          uid,
+          displayName: profile?.displayName ?? user?.displayName ?? null,
+          email: profile?.email ?? user?.email ?? null,
+        }
+      : null,
     workspaceId: uid ? `ws-${uid}` : "default",
     tasks: taskState.tasks,
     goals: goalState.goals,
     habits: habitState.habits,
     metricsByHabit: habitState.metricsByHabit,
     focusSessions: focusState.sessions,
+    calendarEvents: calendarState.events,
+    actionExecutors: {
+      tasks: taskState.tasks,
+      goals: goalState.goals,
+      habits: habitState.habits,
+      createTask: taskState.createTask,
+      updateTask: taskState.updateTask,
+      toggleTaskComplete: taskState.toggleComplete,
+      deleteTask: taskState.deleteTask,
+      createGoal: goalState.createGoal,
+      updateGoal: goalState.updateGoal,
+      createHabit: habitState.createHabit,
+      updateHabit: habitState.updateHabit,
+      completeHabitForDate: habitState.completeForDate,
+      undoHabitForDate: habitState.undoForDate,
+      createCalendarEvent: calendarState.createEvent,
+      navigateToModule: (moduleId) => {
+        setActiveModule(moduleId);
+        setMobileMenuOpen(false);
+      },
+    },
   });
 
   return (

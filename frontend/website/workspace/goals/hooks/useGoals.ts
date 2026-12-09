@@ -30,7 +30,7 @@ export interface UseGoalsResult {
   error: string | null;
   clearError: () => void;
   retry: () => void;
-  createGoal: (input: GoalInput) => Promise<void>;
+  createGoal: (input: GoalInput) => Promise<string>;
   updateGoal: (goalId: string, input: GoalInput) => Promise<void>;
   deleteGoal: (goalId: string) => Promise<void>;
   addMilestone: (goal: Goal, title: string) => Promise<void>;
@@ -71,11 +71,11 @@ export function useGoals(uid: string | null, tasks: readonly Task[]): UseGoalsRe
     return () => unsub();
   }, [uid, revision]);
 
-  const runMutation = useCallback(async (action: () => Promise<void>) => {
+  const runMutation = useCallback(async <T>(action: () => Promise<T>): Promise<T> => {
     setMutatingCount((c) => c + 1);
     setError(null);
     try {
-      await action();
+      return await action();
     } catch (err) {
       setError(mapGoalError(err));
       throw err;
@@ -87,9 +87,7 @@ export function useGoals(uid: string | null, tasks: readonly Task[]): UseGoalsRe
   const createGoal = useCallback(
     async (input: GoalInput) => {
       if (!uid) throw new Error("Sign in to create goals.");
-      await runMutation(async () => {
-        await createUserGoal(uid, input);
-      });
+      return runMutation(() => createUserGoal(uid, input));
     },
     [uid, runMutation],
   );

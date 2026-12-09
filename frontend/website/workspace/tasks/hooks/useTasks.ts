@@ -24,7 +24,7 @@ export interface UseTasksResult {
   error: string | null;
   clearError: () => void;
   retry: () => void;
-  createTask: (input: TaskInput) => Promise<void>;
+  createTask: (input: TaskInput) => Promise<string>;
   updateTask: (taskId: string, input: TaskInput) => Promise<void>;
   toggleComplete: (task: Task) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
@@ -70,11 +70,11 @@ export function useTasks(uid: string | null): UseTasksResult {
     };
   }, [uid, subscriptionRevision]);
 
-  const runMutation = useCallback(async (action: () => Promise<void>) => {
+  const runMutation = useCallback(async <T>(action: () => Promise<T>): Promise<T> => {
     setMutatingCount((count) => count + 1);
     setError(null);
     try {
-      await action();
+      return await action();
     } catch (err) {
       const message = mapTaskError(err);
       setError(message);
@@ -87,9 +87,7 @@ export function useTasks(uid: string | null): UseTasksResult {
   const createTask = useCallback(
     async (input: TaskInput) => {
       if (!uid) throw new Error("Sign in to create tasks.");
-      await runMutation(async () => {
-        await createUserTask(uid, input);
-      });
+      return runMutation(() => createUserTask(uid, input));
     },
     [uid, runMutation],
   );

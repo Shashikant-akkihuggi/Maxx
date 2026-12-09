@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 
 import { Button, Input, Spinner, cn } from "@max/ui";
 
+import { MarkdownText } from "@/workspace/ai-coach/components/MarkdownText";
 import type { UseAiCoachResult } from "@/workspace/ai-coach/hooks/useAiCoach";
 
 export interface AiCoachViewProps {
@@ -11,10 +12,10 @@ export interface AiCoachViewProps {
 }
 
 const QUICK_PROMPTS = [
-  "What should I prioritize today based on my deadlines?",
-  "Summarize my active goals and overdue tasks.",
+  "What is MAX?",
+  "What tasks are overdue?",
+  "What should I prioritize today?",
   "Analyze my habit consistency and focus history.",
-  "What realistic adjustments would improve my week?",
 ];
 
 export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps) {
@@ -28,6 +29,7 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
     submitting,
     refreshStatus,
     askCoach,
+    clearConversation,
   } = coachState;
 
   const [promptInput, setPromptInput] = useState("");
@@ -57,20 +59,35 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
             AI productivity coach
           </h1>
           <p className="text-xs text-muted-foreground">
-            Grounded in your observed Firestore records and routed to your local Ollama model.
+            Conversational productivity agent grounded in MAX product knowledge, real Firestore
+            records, and authorized workspace actions.
           </p>
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={checkingStatus}
-          onClick={() => void refreshStatus()}
-          className="h-8 text-xs"
-        >
-          {checkingStatus ? "Probing…" : "Check model status"}
-        </Button>
+        <div className="flex items-center gap-2">
+          {turns.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={submitting}
+              onClick={clearConversation}
+              className="h-8 text-xs"
+            >
+              New chat
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={checkingStatus}
+            onClick={() => void refreshStatus()}
+            className="h-8 text-xs"
+          >
+            {checkingStatus ? "Probing…" : "Check model status"}
+          </Button>
+        </div>
       </div>
 
       {/* Honest Model Availability Banner */}
@@ -171,7 +188,7 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
         <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row">
           <Input
             data-testid="ai-coach-prompt-input"
-            placeholder="Ask about your tasks, deadlines, goals, habits, or focus trends…"
+            placeholder="Ask about MAX, query your workspace, follow up, or say e.g. 'Create urgent task Review PR due tomorrow'…"
             value={promptInput}
             disabled={submitting}
             onChange={(e) => setPromptInput(e.target.value)}
@@ -185,7 +202,7 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
             {submitting ? (
               <>
                 <Spinner size="sm" />
-                <span>Analyzing…</span>
+                <span>Thinking…</span>
               </>
             ) : (
               "Ask AI Coach"
@@ -194,7 +211,7 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
         </form>
       </section>
 
-      {/* Coaching Responses (Observed Facts vs AI Guidance) */}
+      {/* Coaching Responses */}
       {turns.length > 0 && (
         <div className="space-y-4">
           {turns.map((turn) => (
@@ -206,29 +223,66 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
                 <div className="text-sm font-medium text-foreground">{turn.prompt}</div>
                 <span className="text-[11px] text-muted-foreground">
-                  {turn.generatedWithAi ? `AI (${turn.model})` : "AI unavailable"}
+                  {turn.status === "action_ready"
+                    ? "Workspace action"
+                    : turn.status === "needs_clarification"
+                      ? "Clarification requested"
+                      : turn.generatedWithAi
+                        ? `AI (${turn.model})`
+                        : turn.status === "ok" && turn.aiGuidance
+                          ? turn.intent === "identity_question"
+                            ? "Verified identity"
+                            : "Verified response"
+                          : "AI unavailable"}
                 </span>
               </div>
 
-              <div className="rounded-lg border border-border bg-background-secondary p-3">
-                <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-                  Observed records snapshot
+              {turn.showObservedSnapshot && turn.observed.observedPatterns.length > 0 && (
+                <div className="rounded-lg border border-border bg-background-secondary p-3">
+                  <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                    Observed records snapshot
+                  </div>
+                  <ul className="mt-1.5 space-y-0.5 text-xs text-muted-foreground">
+                    {turn.observed.observedPatterns.map((pattern, i) => (
+                      <li key={i}>• {pattern}</li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className="mt-1.5 space-y-0.5 text-xs text-muted-foreground">
-                  {turn.observed.observedPatterns.map((pattern, i) => (
-                    <li key={i}>• {pattern}</li>
-                  ))}
-                </ul>
-              </div>
+              )}
 
-              {turn.generatedWithAi ? (
+              {turn.executedActions && turn.executedActions.length > 0 && (
+                <div className="space-y-1.5">
+                  {turn.executedActions.map((act, idx) => (
+                    <div
+                      key={idx}
+                      className={cn(
+                        "rounded-lg border px-3 py-2 text-xs",
+                        act.status === "succeeded"
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-foreground"
+                          : "border-destructive/40 bg-destructive/10 text-foreground",
+                      )}
+                    >
+                      <span className="font-semibold">
+                        {act.status === "succeeded" ? "Executed: " : "Failed: "}
+                      </span>
+                      {act.summary}
+                      {act.error ? ` — ${act.error}` : ""}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {turn.generatedWithAi ||
+              turn.status === "needs_clarification" ||
+              turn.status === "action_ready" ||
+              (turn.status === "ok" && Boolean(turn.aiGuidance)) ? (
                 <div className="space-y-2.5">
-                  <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-primary">
-                    AI Recommendations ({turn.model})
-                  </div>
-                  <div className="whitespace-pre-wrap text-xs leading-relaxed text-foreground">
-                    {turn.aiGuidance}
-                  </div>
+                  {turn.generatedWithAi && (
+                    <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-primary">
+                      Response ({turn.model})
+                    </div>
+                  )}
+                  {turn.aiGuidance && <MarkdownText content={turn.aiGuidance} />}
                   {turn.suggestedPriorities.length > 0 && (
                     <div className="rounded-lg border border-primary/30 bg-primary/10 p-3">
                       <div className="text-[11px] font-semibold text-foreground">
@@ -259,4 +313,3 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
     </div>
   );
 }
-

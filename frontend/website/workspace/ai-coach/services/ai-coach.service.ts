@@ -1,10 +1,15 @@
 import type {
+  AiCoachExecutionFeedbackRequest,
+  AiCoachExecutionFeedbackResponse,
   AiCoachModelStatus,
   AiCoachObservedSummary,
   AiCoachOrchestrationRequest,
   AiCoachOrchestrationResponse,
+  AiCoachUserProfileContext,
 } from "@max/contracts";
 
+import { getUserProfile } from "@/authentication/services/profile.service";
+import type { CalendarEvent } from "@/workspace/calendar/types/calendar.types";
 import { getFirebaseAuth } from "@/lib/firebase";
 import type { FocusSession } from "@/workspace/focus/types/focus.types";
 import { computeFocusStats } from "@/workspace/focus/utils/focus-timer";
@@ -27,30 +32,46 @@ export function buildCoachSnapshot(params: {
   habits: readonly Habit[];
   metricsByHabit: Map<string, HabitMetrics>;
   focusSessions: readonly FocusSession[];
+  calendarEvents?: readonly CalendarEvent[];
   todayIso: string;
 }): AiCoachOrchestrationRequest["snapshot"] {
-  const { tasks, goals, habits, metricsByHabit, focusSessions } = params;
+  const {
+    tasks,
+    goals,
+    habits,
+    metricsByHabit,
+    focusSessions,
+    calendarEvents = [],
+    todayIso,
+  } = params;
 
   return {
     tasks: tasks.map((t) => ({
       id: t.id,
       title: t.title,
+      description: t.description,
       status: t.status,
       priority: t.priority,
       category: t.category,
+      tags: t.tags,
       dueDate: t.dueDate,
+      dueTime: t.dueTime,
       goalId: t.goalId,
     })),
     goals: goals.map((g) => {
       const linked = tasks.filter((t) => t.goalId === g.id);
-      const breakdown = computeGoalProgress(g, linked);
+      const breakdown = computeGoalProgress(g, linked, todayIso);
       return {
         id: g.id,
         title: g.title,
+        description: g.description,
         status: g.status,
         priority: g.priority,
+        category: g.category,
         progressPercent: breakdown.overallPercent,
         targetDate: g.targetDate,
+        milestoneCount: breakdown.milestoneCount,
+        completedMilestoneCount: breakdown.completedMilestoneCount,
       };
     }),
     habits: habits.map((h) => {
@@ -58,8 +79,12 @@ export function buildCoachSnapshot(params: {
       return {
         id: h.id,
         title: h.title,
+        category: h.category,
         frequency: h.frequency,
         status: h.status,
+        dailyTarget: h.dailyTarget,
+        todayCount: m?.todayCount ?? 0,
+        completedToday: m?.completedToday ?? false,
         currentStreak: m?.currentStreak ?? 0,
         bestStreak: m?.bestStreak ?? 0,
         weeklyRate: m?.weeklyRatePercent ?? 0,
@@ -72,6 +97,20 @@ export function buildCoachSnapshot(params: {
       durationMinutes: Math.round(s.completedDurationSeconds / 60),
       date: s.date,
       taskId: s.taskId,
+      taskTitle: s.taskTitle,
+      notes: s.notes,
+    })),
+    calendarEvents: calendarEvents.map((e) => ({
+      id: e.id,
+      title: e.title,
+      description: e.description,
+      date: e.date,
+      endDate: e.endDate,
+      allDay: e.allDay,
+      startTime: e.startTime,
+      endTime: e.endTime,
+      linkedTaskId: e.linkedTaskId,
+      linkedGoalId: e.linkedGoalId,
     })),
   };
 }
@@ -213,6 +252,50 @@ export async function getCurrentUserIdToken(): Promise<string | null> {
   return currentUser.getIdToken();
 }
 
+function cleanOptionalText(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/**
+ * Retrieves the currently authenticated user's profile strictly for `uid` from
+ * Firestore (`users/{uid}` via `profile.service.ts`) and Firebase Authentication.
+ * Never returns another user's profile or invents a fallback display name.
+ */
+export async function resolveAuthenticatedUserProfileContext(
+  uid: string,
+  cachedProfile?: AiCoachUserProfileContext | null,
+): Promise<AiCoachUserProfileContext | null> {
+  const currentUser = getFirebaseAuth().currentUser;
+  if (!currentUser || currentUser.uid !== uid) {
+    return null;
+  }
+
+  let firestoreProfile = null;
+  let firestoreLoaded = false;
+  try {
+    firestoreProfile = await getUserProfile(uid);
+    firestoreLoaded = true;
+  } catch {
+    firestoreProfile = null;
+  }
+
+  const safeCached = cachedProfile && cachedProfile.uid === uid ? cachedProfile : null;
+  const displayName = firestoreLoaded
+    ? cleanOptionalText(firestoreProfile?.displayName) ?? cleanOptionalText(currentUser.displayName)
+    : cleanOptionalText(safeCached?.displayName) ?? cleanOptionalText(currentUser.displayName);
+  const email = firestoreLoaded
+    ? cleanOptionalText(firestoreProfile?.email) ?? cleanOptionalText(currentUser.email)
+    : cleanOptionalText(currentUser.email) ?? cleanOptionalText(safeCached?.email);
+
+  return {
+    uid,
+    displayName,
+    email,
+  };
+}
+
 export async function requestAiCoachGuidance(params: {
   idToken: string;
   request: AiCoachOrchestrationRequest;
@@ -249,5 +332,26 @@ export async function requestAiCoachGuidance(params: {
       reachable: false,
       error: `Unable to reach MAX Backend API at ${baseUrl}. AI coaching was not generated.`,
     };
+  }
+}
+
+export async function reportAiActionExecution(params: {
+  idToken: string;
+  request: AiCoachExecutionFeedbackRequest;
+}): Promise<AiCoachExecutionFeedbackResponse | null> {
+  const baseUrl = getBackendBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/ai-coach/confirm`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${params.idToken}`,
+      },
+      body: JSON.stringify(params.request),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as AiCoachExecutionFeedbackResponse;
+  } catch {
+    return null;
   }
 }

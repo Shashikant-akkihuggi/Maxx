@@ -30,7 +30,7 @@ export interface UseHabitsResult {
   error: string | null;
   clearError: () => void;
   retry: () => void;
-  createHabit: (input: HabitInput) => Promise<void>;
+  createHabit: (input: HabitInput) => Promise<string>;
   updateHabit: (habitId: string, input: HabitInput) => Promise<void>;
   deleteHabit: (habitId: string) => Promise<void>;
   completeForDate: (habit: Habit, dateIso?: string) => Promise<void>;
@@ -90,11 +90,11 @@ export function useHabits(uid: string | null): UseHabitsResult {
     };
   }, [uid, revision]);
 
-  const runMutation = useCallback(async (action: () => Promise<void>) => {
+  const runMutation = useCallback(async <T>(action: () => Promise<T>): Promise<T> => {
     setMutatingCount((c) => c + 1);
     setError(null);
     try {
-      await action();
+      return await action();
     } catch (err) {
       setError(mapHabitError(err));
       throw err;
@@ -106,9 +106,7 @@ export function useHabits(uid: string | null): UseHabitsResult {
   const createHabit = useCallback(
     async (input: HabitInput) => {
       if (!uid) throw new Error("Sign in to create habits.");
-      await runMutation(async () => {
-        await createUserHabit(uid, input);
-      });
+      return runMutation(() => createUserHabit(uid, input));
     },
     [uid, runMutation],
   );

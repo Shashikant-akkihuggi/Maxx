@@ -19,7 +19,7 @@ export interface UseCalendarEventsResult {
   error: string | null;
   clearError: () => void;
   retry: () => void;
-  createEvent: (input: CalendarEventInput) => Promise<void>;
+  createEvent: (input: CalendarEventInput) => Promise<string>;
   updateEvent: (eventId: string, input: CalendarEventInput) => Promise<void>;
   deleteEvent: (eventId: string) => Promise<void>;
 }
@@ -56,11 +56,11 @@ export function useCalendarEvents(uid: string | null): UseCalendarEventsResult {
     return () => unsub();
   }, [uid, revision]);
 
-  const runMutation = useCallback(async (action: () => Promise<void>) => {
+  const runMutation = useCallback(async <T>(action: () => Promise<T>): Promise<T> => {
     setMutatingCount((c) => c + 1);
     setError(null);
     try {
-      await action();
+      return await action();
     } catch (err) {
       setError(mapCalendarError(err));
       throw err;
@@ -72,9 +72,7 @@ export function useCalendarEvents(uid: string | null): UseCalendarEventsResult {
   const createEvent = useCallback(
     async (input: CalendarEventInput) => {
       if (!uid) throw new Error("Sign in to create calendar events.");
-      await runMutation(async () => {
-        await createCalendarEvent(uid, input);
-      });
+      return runMutation(() => createCalendarEvent(uid, input));
     },
     [uid, runMutation],
   );

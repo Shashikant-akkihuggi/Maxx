@@ -24,11 +24,11 @@ def _decode_jwt_payload(token: str) -> dict[str, Any]:
     return data
 
 
-def require_firebase_user(
+def require_firebase_claims(
     authorization: str | None = Header(default=None),
-) -> str:
+) -> dict[str, Any]:
     """
-    Validate the Firebase Bearer ID token header and return the authenticated `uid`.
+    Validate the Firebase Bearer ID token header and return `{ uid, displayName, email }`.
 
     Note: Full RSA signature verification via Firebase Admin SDK activates once
     `FIREBASE_SERVICE_ACCOUNT_JSON` is provisioned on the server.
@@ -76,5 +76,21 @@ def require_firebase_user(
             detail={"code": "INVALID_AUDIENCE", "message": "Token project mismatch."},
         )
 
-    return uid
+    raw_name = claims.get("name")
+    display_name = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else None
+    raw_email = claims.get("email")
+    email = raw_email.strip() if isinstance(raw_email, str) and raw_email.strip() else None
+
+    return {
+        "uid": uid,
+        "displayName": display_name,
+        "email": email,
+    }
+
+
+def require_firebase_user(
+    authorization: str | None = Header(default=None),
+) -> str:
+    """Validate the Firebase Bearer ID token header and return the authenticated `uid`."""
+    return str(require_firebase_claims(authorization)["uid"])
 
