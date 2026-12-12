@@ -1,6 +1,9 @@
 import logoMark from "../../../../assets/branding/max-logo.png";
 import { cn } from "@max/utilities";
 
+/** Canonical URL to the untouched official MAX logo asset (`assets/branding/max-logo.png`). */
+export const MAX_LOGO_SRC: string = logoMark;
+
 export interface LogoProps {
   /** Mark size in pixels. */
   size?: number;

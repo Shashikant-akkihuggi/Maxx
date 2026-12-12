@@ -103,7 +103,7 @@ export function SidebarNav({
       )}
     >
       {header && (
-        <div className="flex h-12 shrink-0 items-center border-b border-sidebar-border px-4">
+        <div className="flex min-h-12 shrink-0 items-center border-b border-sidebar-border px-4 py-2.5">
           {header}
         </div>
       )}

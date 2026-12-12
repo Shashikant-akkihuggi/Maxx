@@ -446,7 +446,10 @@ export function resolveThemePalette(config?: WorkspaceThemeConfig | null): Resol
   );
 
   const customPaletteUsesDefault =
-    !isValidHexColor(config?.backgroundColor) && !isValidHexColor(config?.surfaceColor);
+    (!isValidHexColor(config?.backgroundColor) ||
+      normalizeHex(config.backgroundColor) === profilePreset.backgroundColor.toUpperCase()) &&
+    (!isValidHexColor(config?.surfaceColor) ||
+      normalizeHex(config.surfaceColor) === profilePreset.surfaceColor.toUpperCase());
 
   const sidebarBackground =
     colorScheme === profilePreset.colorScheme && customPaletteUsesDefault

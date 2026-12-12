@@ -168,7 +168,7 @@ export const PROFILE_THEME_PRESETS: readonly ProfileThemePresetSpec[] = [
     mutedTextColor: "#5B6478",
     accentColor: "#4F46E5",
     secondaryAccent: "#7C3AED",
-    sidebarBackground: "#1E1B4B",
+    sidebarBackground: "#EEF0F8",
     borderColor: "#E1DACD",
     typography: "academic",
     radius: "balanced",
