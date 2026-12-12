@@ -54,43 +54,7 @@ export const FLUID_PHASES: Omit<FluidParams, "scrollProgress">[] = [
     flowAngle: 0.04,
     emeraldGlow: 1.15,
   },
-  // 2: Features — deeper parallax separation, livelier silk folds & silver crests.
-  {
-    amplitude: 1.42,
-    frequency: 1.18,
-    speed: 1.05,
-    intricacy: 0.72,
-    reflectivity: 1.05,
-    spread: 1.38,
-    cameraY: 0.11,
-    flowAngle: 0.12,
-    emeraldGlow: 1.22,
-  },
-  // 3: AI Coach — intricate caustic filaments & heightened emerald luminescence.
-  {
-    amplitude: 1.28,
-    frequency: 1.34,
-    speed: 0.95,
-    intricacy: 1.05,
-    reflectivity: 1.12,
-    spread: 1.25,
-    cameraY: 0.08,
-    flowAngle: -0.1,
-    emeraldGlow: 1.3,
-  },
-  // 4: Privacy — calmer, steadier horizon waves with deep forest-green depth.
-  {
-    amplitude: 0.92,
-    frequency: 0.96,
-    speed: 0.65,
-    intricacy: 0.32,
-    reflectivity: 0.78,
-    spread: 0.9,
-    cameraY: 0.04,
-    flowAngle: 0.02,
-    emeraldGlow: 0.92,
-  },
-  // 5: Showcase — balanced wide flow supporting the workspace preview.
+  // 2: Showcase / Productivity Universe — balanced wide flow supporting the workspace preview.
   {
     amplitude: 1.12,
     frequency: 1.08,
@@ -102,7 +66,55 @@ export const FLUID_PHASES: Omit<FluidParams, "scrollProgress">[] = [
     flowAngle: -0.05,
     emeraldGlow: 1.08,
   },
-  // 6: Final CTA — serene, elegant settling wave with soft silver sheen.
+  // 3: Custom Workspaces — dynamic ribbon shift across the 5 profile identities.
+  {
+    amplitude: 1.32,
+    frequency: 1.16,
+    speed: 0.96,
+    intricacy: 0.68,
+    reflectivity: 1.02,
+    spread: 1.28,
+    cameraY: 0.09,
+    flowAngle: 0.09,
+    emeraldGlow: 1.18,
+  },
+  // 4: AI Coach — intricate caustic filaments & heightened emerald luminescence.
+  {
+    amplitude: 1.28,
+    frequency: 1.34,
+    speed: 0.95,
+    intricacy: 1.05,
+    reflectivity: 1.12,
+    spread: 1.25,
+    cameraY: 0.08,
+    flowAngle: -0.1,
+    emeraldGlow: 1.3,
+  },
+  // 5: Connected Features — deeper parallax separation, livelier silk folds & silver crests.
+  {
+    amplitude: 1.42,
+    frequency: 1.18,
+    speed: 1.05,
+    intricacy: 0.72,
+    reflectivity: 1.05,
+    spread: 1.38,
+    cameraY: 0.11,
+    flowAngle: 0.12,
+    emeraldGlow: 1.22,
+  },
+  // 6: Privacy — calmer, steadier horizon waves with deep forest-green depth.
+  {
+    amplitude: 0.92,
+    frequency: 0.96,
+    speed: 0.65,
+    intricacy: 0.32,
+    reflectivity: 0.78,
+    spread: 0.9,
+    cameraY: 0.04,
+    flowAngle: 0.02,
+    emeraldGlow: 0.92,
+  },
+  // 7: Final CTA — serene, elegant settling wave with soft silver sheen.
   {
     amplitude: 0.8,
     frequency: 0.9,

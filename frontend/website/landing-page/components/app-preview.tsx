@@ -55,7 +55,10 @@ export function AppPreview({ className }: { className?: string }) {
       </div>
 
       <div className="grid min-h-[420px] grid-cols-1 sm:grid-cols-[176px_1fr]">
-        <aside className="hidden flex-col gap-1 border-r border-white/[0.08] bg-[#06110C]/45 p-3 sm:flex">
+        <aside
+          data-universe-sidebar
+          className="hidden flex-col gap-1 border-r border-white/[0.08] bg-[#06110C]/45 p-3 sm:flex"
+        >
           <div className="mb-3 px-2">
             <Logo size={20} />
           </div>
@@ -86,7 +89,11 @@ export function AppPreview({ className }: { className?: string }) {
               { label: "Tasks done", value: "6" },
               { label: "Habit streak", value: "12d" },
             ].map((stat) => (
-              <div key={stat.label} className="max-glass-chip rounded-xl p-3">
+              <div
+                key={stat.label}
+                data-universe-stat
+                className="max-glass-chip rounded-xl p-3"
+              >
                 <div className="text-xs text-[#D0D0D0]/80">{stat.label}</div>
                 <div className="mt-1 text-lg font-semibold tracking-tight text-[#F5F3EF]">
                   {stat.value}
@@ -107,6 +114,7 @@ export function AppPreview({ className }: { className?: string }) {
                 {column.cards.map((card) => (
                   <div
                     key={card.label}
+                    data-universe-card
                     className="max-glass-chip rounded-xl p-3"
                   >
                     <div className="text-sm font-medium text-foreground">{card.label}</div>

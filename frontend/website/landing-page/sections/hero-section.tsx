@@ -6,6 +6,7 @@ import { useRouter } from "@/app/use-router";
 import { ParticleLogoEntrance } from "@/landing-page/components/particle-logo-entrance";
 import { getStartedHref } from "@/landing-page/data/content";
 import { hasLandingEntranceCompleted } from "@/landing-page/effects/particles/logo-particles";
+import { useGsapScope } from "@/landing-page/hooks/use-gsap-scope";
 import { usePrefersReducedMotion } from "@/landing-page/hooks/use-reduced-motion";
 import { gsap } from "@/landing-page/lib/gsap";
 
@@ -26,6 +27,26 @@ export function HeroSection() {
 
   const copyWrapperRef = useRef<HTMLDivElement | null>(null);
   const animatedCopyRef = useRef<boolean>(skipEntranceRevealDelay);
+
+  const heroParallaxRef = useGsapScope<HTMLElement>((section) => {
+    const stage = section.querySelector("[data-hero-scene-stage]");
+    if (!stage) return;
+    gsap.fromTo(
+      stage,
+      { y: 0, scale: 1 },
+      {
+        y: -28,
+        scale: 0.975,
+        ease: "none",
+        scrollTrigger: {
+          trigger: section,
+          start: "top top",
+          end: "bottom top",
+          scrub: 0.45,
+        },
+      },
+    );
+  });
 
   useEffect(() => {
     if (prefersReducedMotion) {
@@ -70,7 +91,12 @@ export function HeroSection() {
   }, [heroRevealed]);
 
   return (
-    <section id="hero" className="relative isolate overflow-hidden">
+    <section
+      ref={heroParallaxRef}
+      id="hero"
+      data-testid="scene-identity"
+      className="relative isolate overflow-hidden"
+    >
       {/* Subtle radial readability scrim behind hero copy; lets the silver-white
           and emerald water remain continuously visible across the viewport. */}
       <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(65%_52%_at_50%_46%,rgba(6,17,12,0.48),rgba(6,17,12,0.08)_72%,transparent_100%)]" />
@@ -86,11 +112,12 @@ export function HeroSection() {
       />
 
       <Container className="relative flex min-h-[88vh] flex-col items-center justify-center py-20 text-center sm:py-24">
-        {/* Centered official MAX symbol + M-A-X wordmark particle entrance */}
-        <ParticleLogoEntrance
-          onHeroRevealStart={handleHeroRevealStart}
-          className="mb-5"
-        />
+        <div data-hero-scene-stage className="flex w-full flex-col items-center">
+          {/* Centered official MAX symbol + M-A-X wordmark particle entrance */}
+          <ParticleLogoEntrance
+            onHeroRevealStart={handleHeroRevealStart}
+            className="mb-5"
+          />
 
         <div ref={copyWrapperRef} className="flex flex-col items-center">
           <div
@@ -158,6 +185,7 @@ export function HeroSection() {
               Explore MAX
             </ButtonLink>
           </div>
+        </div>
         </div>
       </Container>
     </section>

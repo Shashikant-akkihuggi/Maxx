@@ -296,7 +296,11 @@ export function ParticleLogoEntrance({
 
     const handleLoad = () => {
       if (cancelled) return;
-      startEntranceTimeline(sourceImg);
+      window.requestAnimationFrame(() => {
+        if (!cancelled) {
+          startEntranceTimeline(sourceImg);
+        }
+      });
     };
 
     sourceImg.onload = handleLoad;

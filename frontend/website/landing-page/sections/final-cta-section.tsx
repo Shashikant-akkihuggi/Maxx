@@ -1,19 +1,54 @@
-import { ButtonLink, Container } from "@max/ui";
+import { ButtonLink, Container, Logo } from "@max/ui";
 
 import { useRouter } from "@/app/use-router";
 import { Reveal } from "@/landing-page/components/reveal";
 import { getStartedHref } from "@/landing-page/data/content";
+import { useGsapScope } from "@/landing-page/hooks/use-gsap-scope";
+import { gsap } from "@/landing-page/lib/gsap";
 
-/** Final call to action (K). */
+/** Scene 6 — Final CTA with calm official MAX brand closure. */
 export function FinalCtaSection() {
   const { navigate } = useRouter();
+
+  const sealRef = useGsapScope<HTMLElement>((section) => {
+    const seal = section.querySelector("[data-final-seal]");
+    if (!seal) return;
+    gsap.fromTo(
+      seal,
+      { scale: 0.88, autoAlpha: 0.4 },
+      {
+        scale: 1,
+        autoAlpha: 1,
+        ease: "none",
+        scrollTrigger: {
+          trigger: section,
+          start: "top 85%",
+          end: "center 60%",
+          scrub: 0.5,
+        },
+      },
+    );
+  });
+
   return (
-    <section id="get-started" className="relative scroll-mt-24 py-24 sm:py-28">
+    <section
+      ref={sealRef}
+      id="get-started"
+      data-testid="scene-final-cta"
+      className="relative scroll-mt-24 py-24 sm:py-28"
+    >
       <Container>
         <Reveal>
           <div className="max-glass-panel relative overflow-hidden rounded-3xl px-6 py-16 text-center sm:px-12 sm:py-20">
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_115%_at_50%_-15%,rgba(163,28,27,0.16),transparent_68%)]" />
             <div className="relative mx-auto flex max-w-2xl flex-col items-center">
+              <div
+                data-final-seal
+                className="mb-6 inline-flex items-center gap-3 rounded-full border border-white/10 bg-[#06110C]/80 px-4 py-2 shadow-[0_0_28px_-8px_rgba(42,138,92,0.45)]"
+              >
+                <Logo size={28} />
+              </div>
+
               <h2 className="text-3xl font-semibold tracking-tight text-[#F5F3EF] sm:text-4xl lg:text-5xl">
                 Make your productivity intentional.
               </h2>
