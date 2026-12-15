@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from analysis.multilingual import SupportedLang, normalize_multilingual_for_routing
+
 USER_IDENTITY_RE = re.compile(
     r"\b(what(?:'s|\s+is)\s+my\s+(?:full\s+)?(?:name|email|identity|profile)|"
     r"who\s+am\s+i(?:\s+signed\s+in\s+as|\s+logged\s+in\s+as)?|"
@@ -41,25 +43,29 @@ def is_identity_question(prompt: str) -> bool:
     text = prompt.strip()
     if not text:
         return False
-    return bool(
-        USER_IDENTITY_RE.search(text)
-        or ASSISTANT_IDENTITY_RE.search(text)
-        or DEVELOPER_IDENTITY_RE.search(text)
+    norm = normalize_multilingual_for_routing(text)
+    return any(
+        USER_IDENTITY_RE.search(candidate)
+        or ASSISTANT_IDENTITY_RE.search(candidate)
+        or DEVELOPER_IDENTITY_RE.search(candidate)
+        for candidate in (text, norm)
     )
 
 
 def resolve_identity_response(
     prompt: str,
     user_context: dict[str, Any] | None = None,
+    response_language: SupportedLang = "en",
 ) -> dict[str, Any]:
     """
     Deterministically answer user, assistant, and developer identity questions
     without relying on LLM guessing or conflating the three identities.
     """
     text = prompt.strip()
-    asks_user = bool(USER_IDENTITY_RE.search(text))
-    asks_assistant = bool(ASSISTANT_IDENTITY_RE.search(text))
-    asks_developer = bool(DEVELOPER_IDENTITY_RE.search(text))
+    norm = normalize_multilingual_for_routing(text)
+    asks_user = bool(USER_IDENTITY_RE.search(text) or USER_IDENTITY_RE.search(norm))
+    asks_assistant = bool(ASSISTANT_IDENTITY_RE.search(text) or ASSISTANT_IDENTITY_RE.search(norm))
+    asks_developer = bool(DEVELOPER_IDENTITY_RE.search(text) or DEVELOPER_IDENTITY_RE.search(norm))
 
     ctx = user_context or {}
     raw_name = ctx.get("displayName")
@@ -72,15 +78,27 @@ def resolve_identity_response(
 
     if asks_user:
         if display_name:
-            if "email" in text.lower() and email:
+            if response_language == "kn":
+                parts.append(f"ನಿಮ್ಮ ಸೈನ್-ಇನ್ ಹೆಸರು **{display_name}**" + (f" ({email})." if email else "."))
+            elif response_language == "hi":
+                parts.append(f"आपका साइन-इन नाम **{display_name}**" + (f" ({email}) है।" if email else " है।"))
+            elif "email" in text.lower() and email:
                 parts.append(f"Your signed-in name is **{display_name}** and your email is **{email}**.")
-            elif re.search(r"\bwho\s+am\s+i\b", text, re.IGNORECASE) and email:
+            elif re.search(r"\bwho\s+am\s+i\b", norm, re.IGNORECASE) and email:
                 parts.append(f"You are **{display_name}** ({email}), currently signed in to MAX 2.0.")
             else:
                 parts.append(f"Your name is **{display_name}**.")
         else:
             needs_profile_config = True
-            if email:
+            if response_language == "kn":
+                parts.append(
+                    "ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಹೆಸರು ಇನ್ನೂ ಸೆಟ್ ಆಗಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಹೆಸರನ್ನು ಸೇರಿಸಿ."
+                )
+            elif response_language == "hi":
+                parts.append(
+                    "आपका प्रोफ़ाइल नाम अभी सेट नहीं है। कृपया अपनी प्रोफ़ाइल में अपना नाम अपडेट करें।"
+                )
+            elif email:
                 parts.append(
                     f"Your display name is not available in your profile yet (signed-in email: **{email}**). "
                     "Please configure your profile display name so I can address you by name."
@@ -92,7 +110,11 @@ def resolve_identity_response(
                 )
 
     if asks_assistant:
-        if re.search(r"\bare\s+you\s+the\s+developer\b", text, re.IGNORECASE):
+        if response_language == "kn":
+            parts.append("ನಾನು **MAX AI**, **MAX 2.0** ನಲ್ಲಿರುವ ನಿಮ್ಮ AI ಉತ್ಪಾದಕತಾ ಸಹಾಯಕ.")
+        elif response_language == "hi":
+            parts.append("मैं **MAX AI** हूँ, **MAX 2.0** में आपका AI उत्पादकता सहायक।")
+        elif re.search(r"\bare\s+you\s+the\s+developer\b", text, re.IGNORECASE):
             parts.append(
                 "No — I am **MAX AI**, your AI Productivity Assistant in **MAX 2.0**. "
                 "MAX 2.0 was created and developed by **Shashikant Shrishail Akkihuggi**."
@@ -103,11 +125,20 @@ def resolve_identity_response(
             )
 
     if asks_developer:
-        parts.append(
-            "**MAX 2.0** (and **MAX AI**) was created and developed by **Shashikant Shrishail Akkihuggi**, "
-            "a Computer Science engineering student interested in Artificial Intelligence, software development, "
-            "automation, and productivity technology."
-        )
+        if response_language == "kn":
+            parts.append(
+                "**MAX 2.0** ಮತ್ತು **MAX AI** ಅನ್ನು **Shashikant Shrishail Akkihuggi** ಅವರು ರಚಿಸಿ ಅಭಿವೃದ್ಧಿಪಡಿಸಿದ್ದಾರೆ."
+            )
+        elif response_language == "hi":
+            parts.append(
+                "**MAX 2.0** और **MAX AI** को **Shashikant Shrishail Akkihuggi** ने बनाया और विकसित किया है।"
+            )
+        else:
+            parts.append(
+                "**MAX 2.0** (and **MAX AI**) was created and developed by **Shashikant Shrishail Akkihuggi**, "
+                "a Computer Science engineering student interested in Artificial Intelligence, software development, "
+                "automation, and productivity technology."
+            )
 
     if not parts:
         # Defensive fallback if called directly with an unclassified identity prompt

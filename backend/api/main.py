@@ -5,10 +5,15 @@ orchestration only — product data lives in the desktop's local store, so there
 no duplicated CRUD surface here.
 """
 
+from contextlib import asynccontextmanager
+import os
+import threading
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routers import ai_coach, health
+from api.routers import ai_coach, health, voice
+from services.voice_service import warmup_local_tts
 
 API_VERSION = "0.2.0"
 
@@ -22,18 +27,37 @@ ALLOWED_ORIGINS = [
 ]
 
 
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    if os.getenv("MAX_SKIP_VOICE_WARMUP", "").strip() != "1":
+        threading.Thread(
+            target=warmup_local_tts,
+            name="max-tts-warmup",
+            daemon=True,
+        ).start()
+    yield
+
+
 def create_app() -> FastAPI:
     """Build and configure the FastAPI application."""
-    app = FastAPI(title="MAX API", version=API_VERSION)
+    app = FastAPI(title="MAX API", version=API_VERSION, lifespan=_lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=ALLOWED_ORIGINS,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=[
+            "X-Voice-Language",
+            "X-Voice-Id",
+            "X-Voice-Provider",
+            "X-Audio-Duration-Ms",
+            "X-Synthesis-Latency-Ms",
+        ],
     )
     app.include_router(health.router)
     app.include_router(ai_coach.router)
+    app.include_router(voice.router)
     return app
 
 

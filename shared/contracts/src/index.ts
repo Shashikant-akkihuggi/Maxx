@@ -129,11 +129,75 @@ export interface AiCoachUserProfileContext {
   email?: string | null;
 }
 
+export type VoiceInputLanguage = "auto" | "en" | "hi" | "kn";
+export type VoiceResponseLanguage = "same" | "en" | "hi" | "kn";
+export type VoiceLanguageCode = "en" | "hi" | "kn";
+export type VoiceSpeechSpeed = "slow" | "normal" | "fast";
+
+export interface VoiceOption {
+  id: string;
+  label: string;
+  provider: string;
+  languages: VoiceLanguageCode[];
+  gender: string;
+}
+
+export interface VoiceStatusResponse {
+  stt: {
+    available: boolean;
+    engine: string;
+    model: string;
+    cliPresent: boolean;
+    modelPresent: boolean;
+    ffmpegAvailable: boolean;
+    supportedLanguages: VoiceInputLanguage[];
+  };
+  tts: {
+    available: boolean;
+    providers: string[];
+    supportedLanguages: VoiceLanguageCode[];
+    voices: VoiceOption[];
+  };
+}
+
+export interface VoiceTranscribeResponse {
+  text: string;
+  detectedLanguage: VoiceLanguageCode;
+  requestedLanguage: VoiceInputLanguage;
+  languageUncertain: boolean;
+  transcriptUncertain: boolean;
+  model: string;
+  audioDurationMs: number;
+  latencyMs: number;
+}
+
+export type AiCoachInteractionMode = "text" | "voice";
+
+export interface VoiceSynthesizeRequest {
+  workspaceId: string;
+  text: string;
+  language?: VoiceLanguageCode;
+  voice?: string;
+  speed?: VoiceSpeechSpeed;
+}
+
+export interface VoicePreferences {
+  inputLanguage: VoiceInputLanguage;
+  responseLanguage: VoiceResponseLanguage;
+  speechSpeed: VoiceSpeechSpeed;
+  voiceId: string;
+  autoSpeakResponses: boolean;
+}
+
 export interface AiCoachOrchestrationRequest {
   workspaceId: string;
   conversationId?: string;
   prompt: string;
   todayIso: string;
+  inputLanguage?: VoiceInputLanguage;
+  responseLanguage?: VoiceResponseLanguage;
+  speechUncertain?: boolean;
+  interactionMode?: AiCoachInteractionMode;
   userProfile?: AiCoachUserProfileContext;
   history?: AiCoachHistoryMessage[];
   snapshot: {
@@ -217,19 +281,53 @@ export interface AiCoachOrchestrationResponse {
     events?: string[];
   };
   showObservedSnapshot?: boolean;
+  responseLanguage?: VoiceLanguageCode;
 }
 
 export interface AiCoachExecutionFeedbackRequest {
   workspaceId: string;
   prompt: string;
   todayIso: string;
+  inputLanguage?: VoiceInputLanguage;
+  responseLanguage?: VoiceResponseLanguage;
+  interactionMode?: AiCoachInteractionMode;
   executedActions: AiCoachExecutedActionResult[];
 }
+
+export interface VoiceChatStreamRequest extends AiCoachOrchestrationRequest {
+  voice?: string;
+  speed?: VoiceSpeechSpeed;
+  autoSpeak?: boolean;
+}
+
+export type VoiceStreamEvent =
+  | { type: "meta"; payload: Omit<AiCoachOrchestrationResponse, "aiGuidance"> & { aiGuidance?: string } }
+  | { type: "immediate"; payload: AiCoachOrchestrationResponse }
+  | { type: "text_delta"; delta: string }
+  | { type: "sentence_ready"; index: number; text: string; language: VoiceLanguageCode; sentenceMs: number }
+  | {
+      type: "audio_chunk";
+      index: number;
+      text: string;
+      language: VoiceLanguageCode;
+      voice: string;
+      provider: string;
+      durationMs: number;
+      synthMs: number;
+      wavBase64: string;
+    }
+  | { type: "audio_error"; index: number; code: string; message: string }
+  | {
+      type: "done";
+      payload: AiCoachOrchestrationResponse;
+      metrics?: { llmTtftMs?: number; llmFirstSentenceMs?: number; llmTotalMs?: number };
+    };
 
 export interface AiCoachExecutionFeedbackResponse {
   generatedWithAi: boolean;
   model: string;
   aiGuidance: string;
+  responseLanguage?: VoiceLanguageCode;
 }
 
 /** Desktop <-> Rust IPC bridge: native health probe. */

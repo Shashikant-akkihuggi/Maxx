@@ -4,7 +4,9 @@ import type { FormEvent } from "react";
 import { Button, Input, Spinner, cn } from "@max/ui";
 
 import { MarkdownText } from "@/workspace/ai-coach/components/MarkdownText";
+import { VoiceControlsBar } from "@/workspace/ai-coach/components/VoiceControlsBar";
 import type { UseAiCoachResult } from "@/workspace/ai-coach/hooks/useAiCoach";
+import { useVoiceConversation } from "@/workspace/ai-coach/hooks/useVoiceConversation";
 
 export interface AiCoachViewProps {
   coachState: UseAiCoachResult;
@@ -20,6 +22,8 @@ const QUICK_PROMPTS = [
 
 export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps) {
   const {
+    uid,
+    workspaceId,
     backendReachable,
     modelStatus,
     statusError,
@@ -29,17 +33,24 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
     submitting,
     refreshStatus,
     askCoach,
+    askCoachStream,
     clearConversation,
   } = coachState;
 
   const [promptInput, setPromptInput] = useState("");
+  const voice = useVoiceConversation({ uid, workspaceId, askCoachStream });
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const clean = promptInput.trim();
     if (!clean) return;
     setPromptInput("");
-    await askCoach(clean);
+    await askCoach(clean, {
+      responseLanguage:
+        voice.preferences.responseLanguage !== "same"
+          ? voice.preferences.responseLanguage
+          : undefined,
+    });
   };
 
   const modelReady = Boolean(backendReachable && modelStatus?.available);
@@ -209,6 +220,8 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
             )}
           </Button>
         </form>
+
+        <VoiceControlsBar voice={voice} disabled={submitting} />
       </section>
 
       {/* Coaching Responses */}
@@ -222,19 +235,41 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
                 <div className="text-sm font-medium text-foreground">{turn.prompt}</div>
-                <span className="text-[11px] text-muted-foreground">
-                  {turn.status === "action_ready"
-                    ? "Workspace action"
-                    : turn.status === "needs_clarification"
-                      ? "Clarification requested"
-                      : turn.generatedWithAi
-                        ? `AI (${turn.model})`
-                        : turn.status === "ok" && turn.aiGuidance
-                          ? turn.intent === "identity_question"
-                            ? "Verified identity"
-                            : "Verified response"
-                          : "AI unavailable"}
-                </span>
+                <div className="flex items-center gap-2">
+                  {(turn.aiGuidance || turn.clarificationQuestion) && (
+                    <button
+                      type="button"
+                      data-testid="turn-speak-btn"
+                      onClick={() => {
+                        if (voice.speakingTurnId === turn.id) {
+                          voice.stopSpeaking();
+                        } else {
+                          void voice.speakReply(
+                            turn.id,
+                            turn.aiGuidance || turn.clarificationQuestion || "",
+                            turn.responseLanguage,
+                          );
+                        }
+                      }}
+                      className="rounded border border-border bg-background-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                    >
+                      {voice.speakingTurnId === turn.id ? "Stop" : "Listen"}
+                    </button>
+                  )}
+                  <span className="text-[11px] text-muted-foreground">
+                    {turn.status === "action_ready"
+                      ? "Workspace action"
+                      : turn.status === "needs_clarification"
+                        ? "Clarification requested"
+                        : turn.generatedWithAi
+                          ? `AI (${turn.model})`
+                          : turn.status === "ok" && turn.aiGuidance
+                            ? turn.intent === "identity_question"
+                              ? "Verified identity"
+                              : "Verified response"
+                            : "AI unavailable"}
+                  </span>
+                </div>
               </div>
 
               {turn.showObservedSnapshot && turn.observed.observedPatterns.length > 0 && (

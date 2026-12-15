@@ -15,36 +15,39 @@ const NAVIGATION_ALIASES: ReadonlyArray<{
   moduleId: WorkspaceModuleId;
   aliases: readonly string[];
 }> = [
-  { moduleId: "calendar", aliases: ["calendar", "schedule", "month view", "week view"] },
-  { moduleId: "tasks", aliases: ["tasks", "task list", "task", "to-do", "todos", "to do"] },
-  { moduleId: "goals", aliases: ["goals", "goal", "milestones"] },
-  { moduleId: "habits", aliases: ["habits", "habit", "routines"] },
+  { moduleId: "calendar", aliases: ["calendar", "schedule", "month view", "week view", "ಕ್ಯಾಲೆಂಡರ್", "कैलेंडर"] },
+  { moduleId: "tasks", aliases: ["tasks", "task list", "task", "to-do", "todos", "to do", "ಟಾಸ್ಕ್", "ಟಾಸ್ಕ್ಸ್", "टास्क", "टास्क्स"] },
+  { moduleId: "goals", aliases: ["goals", "goal", "milestones", "ಗುರಿ", "ಗೋಲ್ಸ್", "लक्ष्य", "गोल्स"] },
+  { moduleId: "habits", aliases: ["habits", "habit", "routines", "ಅಭ್ಯಾಸ", "ಹ್ಯಾಬಿಟ್", "आदत", "हैबिट"] },
   {
     moduleId: "focus",
-    aliases: ["focus sessions", "focus session", "focus timer", "focus mode", "focus", "pomodoro", "deep work"],
+    aliases: ["focus sessions", "focus session", "focus timer", "focus mode", "focus", "pomodoro", "deep work", "ಫೋಕಸ್", "फोकस"],
   },
   {
     moduleId: "analytics",
-    aliases: ["productivity analytics", "analytics", "insights", "stats", "metrics"],
+    aliases: ["productivity analytics", "analytics", "insights", "stats", "metrics", "ಅನಾಲಿಟಿಕ್ಸ್", "एनालिटिक्स"],
   },
   {
     moduleId: "ai-coach",
     aliases: ["ai productivity coach", "ai coach", "coach", "assistant"],
   },
-  { moduleId: "dashboard", aliases: ["dashboard", "home", "overview", "main"] },
+  { moduleId: "dashboard", aliases: ["dashboard", "home", "overview", "main", "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್", "ಡ್ಯಾಶ್ಬೋರ್ಡ್", "डैशबोर्ड", "होम"] },
 ];
 
 const NAVIGATION_CMD_RE =
-  /^(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:open|show|go\s+to|go|navigate\s+to|navigate|switch\s+to|take\s+me\s+to|view)(?:\s+(?:the|my))?(?:\s+.*)?$|^(?:please\s+)?start\s+focus(?:\s+(?:mode|view|page|timer|sessions?))?[!?. ]*$/i;
+  /^(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:open|show|go\s+to|go|navigate\s+to|navigate|switch\s+to|take\s+me\s+to|view)(?:\s+(?:the|my))?(?:\s+.*)?$|^(?:please\s+)?start\s+focus(?:\s+(?:mode|view|page|timer|sessions?))?[!?. ]*$|(?:open\s+(?:maadu|maadi|karo)|(?:tere|kholo|ಕ್ಯಾಲೆಂಡರ್\s+ತೆರೆ|कैलेंडर\s+खोलो|ಟಾಸ್ಕ್‌ಗಳನ್ನು\s+ತೆರೆ|टास्क\s+खोलो))[!?. ]*$/i;
 
 const DATA_QUALIFIER_RE =
-  /\b(overdue|due\s+today|pending|completed|priority|progress|summary|summarize|how\s+many|streaks?|consistency|history|what\s+tasks?|which\s+|scheduled)\b/i;
+  /\b(overdue|due\s+today|pending|completed|priority|progress|summary|summarize|how\s+many|streaks?|consistency|history|what\s+tasks?|which\s+|scheduled)\b|ಪೆಂಡಿಂಗ್|ಬಾಕಿ|पेंडिंग|बाकी/i;
 
 const MUTATION_PREFIX_RE =
   /^(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:create|add|new|make|schedule|update|edit|change|rename|set|complete|finish|mark|check\s+in|undo|reopen|delete|remove|archive|pause)\b/i;
 
 const NAV_STRIP_PREFIX_RE =
   /^(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:open|show|go\s+to|go|navigate\s+to|navigate|switch\s+to|take\s+me\s+to|view|start)(?:\s+(?:the|my))?\s*/i;
+
+const NAV_STRIP_SUFFIX_RE =
+  /\s*(?:open\s+(?:maadu|maadi|karo)|(?:open|show|tere|kholo|ತೆರೆ|खोलो|ओपन\s+करो))[!?. ]*$/i;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -70,7 +73,11 @@ export function resolveNavigationCommand(prompt: string): NavigationResolution {
     return { kind: "none" };
   }
 
-  let cleaned = text.replace(NAV_STRIP_PREFIX_RE, "").trim().replace(/^[.!?,\s]+|[.!?,\s]+$/g, "");
+  let cleaned = text
+    .replace(NAV_STRIP_PREFIX_RE, "")
+    .replace(NAV_STRIP_SUFFIX_RE, "")
+    .trim()
+    .replace(/^[.!?,\s]+|[.!?,\s]+$/g, "");
   cleaned = cleaned.replace(/\s+(?:module|page|tab|view|screen|section)$/i, "").trim();
   const targetLower = cleaned.toLowerCase();
 
@@ -89,6 +96,7 @@ export function resolveNavigationCommand(prompt: string): NavigationResolution {
   for (const entry of NAVIGATION_ALIASES) {
     const hits = entry.aliases.some((alias) => {
       if (targetLower === alias) return true;
+      if (!/^[a-z0-9\s-]+$/i.test(alias)) return targetLower.includes(alias);
       return new RegExp(`\\b${escapeRegex(alias)}\\b`, "i").test(targetLower);
     });
     if (hits) {

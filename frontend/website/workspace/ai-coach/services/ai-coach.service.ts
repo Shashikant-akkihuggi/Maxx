@@ -6,6 +6,13 @@ import type {
   AiCoachOrchestrationRequest,
   AiCoachOrchestrationResponse,
   AiCoachUserProfileContext,
+  VoiceChatStreamRequest,
+  VoiceInputLanguage,
+  VoiceLanguageCode,
+  VoiceStatusResponse,
+  VoiceStreamEvent,
+  VoiceSynthesizeRequest,
+  VoiceTranscribeResponse,
 } from "@max/contracts";
 
 import { getUserProfile } from "@/authentication/services/profile.service";
@@ -353,5 +360,187 @@ export async function reportAiActionExecution(params: {
     return (await res.json()) as AiCoachExecutionFeedbackResponse;
   } catch {
     return null;
+  }
+}
+
+export async function probeVoiceStatus(): Promise<VoiceStatusResponse | null> {
+  const baseUrl = getBackendBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/ai-coach/voice/status`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as VoiceStatusResponse;
+  } catch {
+    return null;
+  }
+}
+
+export async function transcribeVoiceAudio(params: {
+  idToken: string;
+  workspaceId: string;
+  language: VoiceInputLanguage;
+  audioBlob: Blob;
+  filename?: string;
+}): Promise<
+  | { ok: true; data: VoiceTranscribeResponse }
+  | { ok: false; error: string }
+> {
+  const baseUrl = getBackendBaseUrl();
+  const formData = new FormData();
+  formData.append("workspaceId", params.workspaceId);
+  formData.append("language", params.language);
+  formData.append("audio", params.audioBlob, params.filename ?? "recording.wav");
+
+  try {
+    const res = await fetch(`${baseUrl}/ai-coach/voice/transcribe`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${params.idToken}`,
+      },
+      body: formData,
+    });
+    if (!res.ok) {
+      let msg = `Voice transcription failed (HTTP ${res.status}).`;
+      try {
+        const body = (await res.json()) as { detail?: { message?: string }; message?: string };
+        msg = body.detail?.message ?? body.message ?? msg;
+      } catch {
+        // ignore JSON parse failure
+      }
+      return { ok: false, error: msg };
+    }
+    const data = (await res.json()) as VoiceTranscribeResponse;
+    return { ok: true, data };
+  } catch {
+    return {
+      ok: false,
+      error: `Unable to reach MAX Backend API at ${baseUrl} for local speech recognition.`,
+    };
+  }
+}
+
+export async function synthesizeVoiceSpeech(params: {
+  idToken: string;
+  request: VoiceSynthesizeRequest;
+  signal?: AbortSignal;
+}): Promise<
+  | { ok: true; audioBlob: Blob; responseLanguage?: VoiceLanguageCode }
+  | { ok: false; error: string; aborted?: boolean }
+> {
+  const baseUrl = getBackendBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/ai-coach/voice/synthesize`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${params.idToken}`,
+      },
+      body: JSON.stringify(params.request),
+      signal: params.signal,
+    });
+    if (!res.ok) {
+      let msg = `Local speech synthesis failed (HTTP ${res.status}).`;
+      try {
+        const body = (await res.json()) as { detail?: { message?: string }; message?: string };
+        msg = body.detail?.message ?? body.message ?? msg;
+      } catch {
+        // ignore parse failure
+      }
+      return { ok: false, error: msg };
+    }
+    const audioBlob = await res.blob();
+    const headerLang = res.headers.get("X-Voice-Language") as VoiceLanguageCode | null;
+    return {
+      ok: true,
+      audioBlob,
+      responseLanguage: headerLang ?? params.request.language,
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return { ok: false, error: "Speech synthesis cancelled.", aborted: true };
+    }
+    return {
+      ok: false,
+      error: `Unable to reach MAX Backend API at ${baseUrl} for local speech synthesis.`,
+    };
+  }
+}
+
+export async function streamVoiceChat(params: {
+  idToken: string;
+  request: VoiceChatStreamRequest;
+  onEvent: (event: VoiceStreamEvent) => void;
+  signal?: AbortSignal;
+}): Promise<{ ok: true } | { ok: false; error: string; aborted?: boolean }> {
+  const baseUrl = getBackendBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/ai-coach/voice/chat-stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${params.idToken}`,
+      },
+      body: JSON.stringify(params.request),
+      signal: params.signal,
+    });
+
+    if (!res.ok) {
+      let msg = `Backend streaming failed (HTTP ${res.status}).`;
+      try {
+        const body = (await res.json()) as { detail?: { message?: string }; message?: string };
+        msg = body.detail?.message ?? body.message ?? msg;
+      } catch {
+        // ignore JSON parse failure
+      }
+      return { ok: false, error: msg };
+    }
+
+    if (!res.body) {
+      return { ok: false, error: "Streaming response body was unavailable." };
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nlIdx = buffer.indexOf("\n");
+      while (nlIdx !== -1) {
+        const line = buffer.slice(0, nlIdx).trim();
+        buffer = buffer.slice(nlIdx + 1);
+        if (line) {
+          try {
+            params.onEvent(JSON.parse(line) as VoiceStreamEvent);
+          } catch {
+            // ignore malformed frame
+          }
+        }
+        nlIdx = buffer.indexOf("\n");
+      }
+    }
+
+    const tail = buffer.trim();
+    if (tail) {
+      try {
+        params.onEvent(JSON.parse(tail) as VoiceStreamEvent);
+      } catch {
+        // ignore
+      }
+    }
+
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return { ok: false, error: "Voice stream cancelled.", aborted: true };
+    }
+    return {
+      ok: false,
+      error: `Unable to reach MAX Backend API at ${baseUrl}.`,
+    };
   }
 }

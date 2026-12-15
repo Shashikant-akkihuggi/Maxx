@@ -38,10 +38,14 @@ firebase-debug.log
 *-service-account.json
 serviceAccountKey.json
 
-# ---- AI models -------------------------------------------------------------
-# Downloaded model weights only — the ai-engine/models/ source package is tracked.
+# ---- AI models & local voice runtime ----------------------------------------
+# Downloaded model weights & local STT/TTS binaries — source code is tracked.
 *.gguf
 *.safetensors
+*.bin
+*.onnx
+*.onnx.data
+backend/.voice_runtime/
 
 # ---- OS / editors ----------------------------------------------------------
 .DS_Store

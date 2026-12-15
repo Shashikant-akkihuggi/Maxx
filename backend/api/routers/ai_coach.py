@@ -108,6 +108,10 @@ class AiCoachOrchestrationRequest(BaseModel):
     conversationId: str | None = None
     prompt: str = Field(min_length=1, max_length=1200)
     todayIso: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    inputLanguage: Literal["auto", "en", "hi", "kn"] | None = None
+    responseLanguage: Literal["same", "en", "hi", "kn"] | None = None
+    speechUncertain: bool = False
+    interactionMode: Literal["text", "voice"] = "text"
     userProfile: UserProfileContextPayload | None = None
     history: list[AiCoachHistoryMessage] = Field(default_factory=list)
     snapshot: CoachSnapshotPayload
@@ -170,6 +174,7 @@ class AiCoachOrchestrationResponse(BaseModel):
     plannedActions: list[AiCoachPlannedAction] = Field(default_factory=list)
     referencedEntityIds: dict[str, list[str]] = Field(default_factory=dict)
     showObservedSnapshot: bool = True
+    responseLanguage: Literal["en", "hi", "kn"] | None = None
 
 
 class AiCoachExecutedActionResult(BaseModel):
@@ -184,6 +189,9 @@ class AiCoachExecutionFeedbackRequest(BaseModel):
     workspaceId: str
     prompt: str = Field(min_length=1, max_length=1200)
     todayIso: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    inputLanguage: Literal["auto", "en", "hi", "kn"] | None = None
+    responseLanguage: Literal["same", "en", "hi", "kn"] | None = None
+    interactionMode: Literal["text", "voice"] = "text"
     executedActions: list[AiCoachExecutedActionResult] = Field(default_factory=list)
 
 
@@ -191,6 +199,7 @@ class AiCoachExecutionFeedbackResponse(BaseModel):
     generatedWithAi: bool
     model: str
     aiGuidance: str
+    responseLanguage: Literal["en", "hi", "kn"] | None = None
 
 
 @router.get("/status", response_model=AiCoachModelStatus)
@@ -236,6 +245,10 @@ def analyze_productivity(
         today_iso=payload.todayIso,
         history=[item.model_dump() for item in payload.history],
         user_context=user_context,
+        input_language=payload.inputLanguage,
+        response_language=payload.responseLanguage,
+        speech_uncertain=payload.speechUncertain,
+        interaction_mode=payload.interactionMode,
     )
 
 
@@ -249,4 +262,7 @@ def confirm_executed_actions(
         prompt=payload.prompt,
         executed_actions=[item.model_dump() for item in payload.executedActions],
         today_iso=payload.todayIso,
+        input_language=payload.inputLanguage,
+        response_language=payload.responseLanguage,
+        interaction_mode=payload.interactionMode,
     )

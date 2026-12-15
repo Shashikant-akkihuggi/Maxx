@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from analysis.multilingual import normalize_multilingual_for_routing
+
 
 def _match_by_keywords(items: list[dict[str, Any]], query: str, field: str = "title") -> list[dict[str, Any]]:
     tokens = [tok for tok in query.lower().split() if len(tok) >= 3]
@@ -26,7 +28,7 @@ def resolve_referenced_entities(
     history: list[dict[str, Any]] | None = None,
 ) -> dict[str, list[str]]:
     """Resolve explicit record IDs mentioned in prompt or carried from previous turns."""
-    lower = prompt.lower()
+    lower = normalize_multilingual_for_routing(prompt).lower()
     hist = history or []
 
     tasks: list[dict[str, Any]] = list(snapshot.get("tasks") or [])
@@ -47,6 +49,8 @@ def resolve_referenced_entities(
             and isinstance(t.get("dueDate"), str)
             and str(t["dueDate"]) < today_iso
         ]
+    elif "pending" in lower:
+        task_ids = [str(t["id"]) for t in tasks if t.get("status") != "completed"]
     elif "due today" in lower or ("today" in lower and "task" in lower):
         task_ids = [
             str(t["id"])
@@ -114,7 +118,7 @@ def retrieve_relevant_context(
     Build a concise, human-readable Markdown context snippet containing ONLY the records
     relevant to the classified intent + conversation follow-ups.
     """
-    lower = prompt.lower()
+    lower = normalize_multilingual_for_routing(prompt).lower()
     tasks: list[dict[str, Any]] = list(snapshot.get("tasks") or [])
     goals: list[dict[str, Any]] = list(snapshot.get("goals") or [])
     habits: list[dict[str, Any]] = list(snapshot.get("habits") or [])
@@ -152,7 +156,7 @@ def retrieve_relevant_context(
         w in lower for w in ("summary", "summarize", "overview", "everything", "workspace")
     )
 
-    if include_all_domains or refs["tasks"] or any(w in lower for w in ("task", "overdue", "due", "priority", "deadline")):
+    if include_all_domains or refs["tasks"] or any(w in lower for w in ("task", "pending", "overdue", "due", "priority", "deadline")):
         task_map = {str(t["id"]): t for t in tasks}
         selected_tasks = (
             [task_map[tid] for tid in refs["tasks"] if tid in task_map]

@@ -11,7 +11,7 @@ import json
 import os
 import urllib.error
 import urllib.request
-from typing import Any
+from typing import Any, Iterator
 
 DEFAULT_BASE_URL = "http://localhost:11434"
 DEFAULT_MODEL = "qwen2.5:1.5b"
@@ -86,3 +86,44 @@ class OllamaClient:
         with urllib.request.urlopen(request, timeout=self.timeout) as response:
             body = json.loads(response.read().decode())
         return str(body.get("response", ""))
+
+    def generate_stream(
+        self,
+        prompt: str,
+        *,
+        system: str | None = None,
+        temperature: float = 0.25,
+        num_predict: int = 280,
+    ) -> Iterator[str]:
+        """Yield incremental text deltas from Ollama `/api/generate` (`stream=True`)."""
+        body_dict: dict[str, Any] = {
+            "model": self.model,
+            "prompt": prompt,
+            "stream": True,
+            "keep_alive": "10m",
+            "options": {
+                "temperature": temperature,
+                "num_predict": num_predict,
+                "top_p": 0.9,
+            },
+        }
+        if system:
+            body_dict["system"] = system
+
+        payload = json.dumps(body_dict).encode()
+        request = urllib.request.Request(
+            f"{self.base_url}/api/generate",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            for raw_line in response:
+                line = raw_line.decode("utf-8", errors="replace").strip()
+                if not line:
+                    continue
+                chunk = json.loads(line)
+                delta = str(chunk.get("response", ""))
+                if delta:
+                    yield delta
+                if chunk.get("done"):
+                    break

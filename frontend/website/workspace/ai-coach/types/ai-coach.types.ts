@@ -5,18 +5,29 @@ export type {
   AiCoachExecutionFeedbackResponse,
   AiCoachHistoryMessage,
   AiCoachIntent,
+  AiCoachInteractionMode,
   AiCoachModelStatus,
   AiCoachObservedSummary,
   AiCoachOrchestrationRequest,
   AiCoachOrchestrationResponse,
   AiCoachPlannedAction,
   AiCoachUserProfileContext,
+  VoiceChatStreamRequest,
+  VoiceInputLanguage,
+  VoiceLanguageCode,
+  VoiceOption,
+  VoicePreferences,
+  VoiceResponseLanguage,
+  VoiceSpeechSpeed,
+  VoiceStatusResponse,
+  VoiceStreamEvent,
 } from "@max/contracts";
 
 import type {
   AiCoachExecutedActionResult,
   AiCoachIntent,
   AiCoachObservedSummary,
+  VoiceLanguageCode,
 } from "@max/contracts";
 
 export interface AiCoachTurn {
@@ -45,5 +56,6 @@ export interface AiCoachTurn {
     events?: string[];
   };
   showObservedSnapshot?: boolean;
+  responseLanguage?: VoiceLanguageCode;
 }
 

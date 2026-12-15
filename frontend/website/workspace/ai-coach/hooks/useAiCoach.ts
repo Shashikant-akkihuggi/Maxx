@@ -8,6 +8,7 @@ import {
   reportAiActionExecution,
   requestAiCoachGuidance,
   resolveAuthenticatedUserProfileContext,
+  streamVoiceChat,
 } from "@/workspace/ai-coach/services/ai-coach.service";
 import {
   executeCoachPlannedActions,
@@ -16,10 +17,16 @@ import {
 import { resolveNavigationCommand } from "@/workspace/ai-coach/utils/navigation-intent";
 import type {
   AiCoachHistoryMessage,
+  AiCoachInteractionMode,
   AiCoachModelStatus,
   AiCoachObservedSummary,
+  AiCoachOrchestrationResponse,
   AiCoachTurn,
   AiCoachUserProfileContext,
+  VoiceInputLanguage,
+  VoiceLanguageCode,
+  VoiceResponseLanguage,
+  VoiceSpeechSpeed,
 } from "@/workspace/ai-coach/types/ai-coach.types";
 import type { CalendarEvent } from "@/workspace/calendar/types/calendar.types";
 import type { FocusSession } from "@/workspace/focus/types/focus.types";
@@ -28,7 +35,38 @@ import type { Habit, HabitMetrics } from "@/workspace/habits/types/habit.types";
 import type { Task } from "@/workspace/tasks/types/task.types";
 import { getLocalTodayIso } from "@/workspace/tasks/utils/task-filters";
 
+export interface AskCoachOptions {
+  inputLanguage?: VoiceInputLanguage;
+  responseLanguage?: VoiceResponseLanguage;
+  speechUncertain?: boolean;
+  interactionMode?: AiCoachInteractionMode;
+}
+
+export interface AskCoachStreamOptions extends AskCoachOptions {
+  voice?: string;
+  speed?: VoiceSpeechSpeed;
+  autoSpeak?: boolean;
+  signal?: AbortSignal;
+  onAudioChunk?: (chunk: {
+    turnId: string;
+    index: number;
+    text: string;
+    language: VoiceLanguageCode;
+    wavBase64: string;
+  }) => void;
+}
+
+export interface AiCoachTurnOutcome {
+  turnId: string;
+  replyText: string;
+  responseLanguage: VoiceLanguageCode;
+  isError: boolean;
+  streamAudioDelivered?: boolean;
+}
+
 export interface UseAiCoachResult {
+  uid: string | null;
+  workspaceId: string;
   backendReachable: boolean;
   modelStatus: AiCoachModelStatus | null;
   statusError: string | null;
@@ -37,12 +75,26 @@ export interface UseAiCoachResult {
   turns: AiCoachTurn[];
   submitting: boolean;
   refreshStatus: () => Promise<void>;
-  askCoach: (prompt: string) => Promise<void>;
+  askCoach: (prompt: string, options?: AskCoachOptions) => Promise<AiCoachTurnOutcome | null>;
+  askCoachStream: (
+    prompt: string,
+    options?: AskCoachStreamOptions,
+  ) => Promise<AiCoachTurnOutcome | null>;
   clearConversation: () => void;
 }
 
 function makeConversationId(uid: string | null): string {
   return `conv_${uid ?? "anon"}_${Date.now()}`;
+}
+
+function fallbackOutcomeLang(options?: AskCoachOptions): VoiceLanguageCode {
+  if (options?.responseLanguage && options.responseLanguage !== "same") {
+    return options.responseLanguage;
+  }
+  if (options?.inputLanguage && options.inputLanguage !== "auto") {
+    return options.inputLanguage;
+  }
+  return "en";
 }
 
 export function buildHistoryFromTurns(turnsNewestFirst: readonly AiCoachTurn[]): AiCoachHistoryMessage[] {
@@ -150,13 +202,14 @@ export function useAiCoach(params: {
   }, [uid]);
 
   const askCoach = useCallback(
-    async (rawPrompt: string) => {
+    async (rawPrompt: string, options?: AskCoachOptions): Promise<AiCoachTurnOutcome | null> => {
       const prompt = rawPrompt.trim();
-      if (!prompt || submitting) return;
+      if (!prompt || submitting) return null;
 
       setSubmitting(true);
       const createdAtIso = new Date().toISOString();
       const id = `turn_${Date.now()}`;
+      const defaultLang = fallbackOutcomeLang(options);
 
       try {
         // Resolve clear workspace navigation commands locally before calling Ollama
@@ -177,14 +230,21 @@ export function useAiCoach(params: {
               suggestedPriorities: [],
               clarificationQuestion: nav.question,
               showObservedSnapshot: false,
+              responseLanguage: defaultLang,
             },
             ...prev,
           ]);
-          return;
+          return {
+            turnId: id,
+            replyText: nav.question,
+            responseLanguage: defaultLang,
+            isError: false,
+          };
         }
 
         if (nav.kind === "navigate") {
           if (!actionExecutors?.navigateToModule) {
+            const msg = "Workspace navigation is currently unavailable.";
             setTurns((prev) => [
               {
                 id,
@@ -196,13 +256,19 @@ export function useAiCoach(params: {
                 model: modelStatus?.configuredModel ?? "qwen2.5:1.5b",
                 unavailableReason: null,
                 observed,
-                aiGuidance: "Workspace navigation is currently unavailable.",
+                aiGuidance: msg,
                 suggestedPriorities: [],
                 showObservedSnapshot: false,
+                responseLanguage: defaultLang,
               },
               ...prev,
             ]);
-            return;
+            return {
+              turnId: id,
+              replyText: msg,
+              responseLanguage: defaultLang,
+              isError: true,
+            };
           }
 
           actionExecutors.navigateToModule(nav.moduleId);
@@ -227,14 +293,21 @@ export function useAiCoach(params: {
                 },
               ],
               showObservedSnapshot: false,
+              responseLanguage: defaultLang,
             },
             ...prev,
           ]);
-          return;
+          return {
+            turnId: id,
+            replyText: nav.confirmation,
+            responseLanguage: defaultLang,
+            isError: false,
+          };
         }
 
         const idToken = uid ? await getCurrentUserIdToken() : null;
         if (!uid || !idToken) {
+          const authErr = "Sign in to request AI coaching.";
           setTurns((prev) => [
             {
               id,
@@ -243,14 +316,20 @@ export function useAiCoach(params: {
               status: "backend_unreachable",
               generatedWithAi: false,
               model: modelStatus?.configuredModel ?? "qwen2.5:1.5b",
-              unavailableReason: "Sign in to request AI coaching.",
+              unavailableReason: authErr,
               observed,
               aiGuidance: "",
               suggestedPriorities: [],
+              responseLanguage: defaultLang,
             },
             ...prev,
           ]);
-          return;
+          return {
+            turnId: id,
+            replyText: authErr,
+            responseLanguage: defaultLang,
+            isError: true,
+          };
         }
 
         const snapshot = buildCoachSnapshot({
@@ -273,6 +352,10 @@ export function useAiCoach(params: {
             conversationId,
             prompt,
             todayIso,
+            inputLanguage: options?.inputLanguage,
+            responseLanguage: options?.responseLanguage,
+            speechUncertain: options?.speechUncertain,
+            interactionMode: options?.interactionMode ?? "text",
             userProfile: resolvedUserProfile ?? undefined,
             history,
             snapshot,
@@ -292,17 +375,25 @@ export function useAiCoach(params: {
               observed,
               aiGuidance: "",
               suggestedPriorities: [],
+              responseLanguage: defaultLang,
             },
             ...prev,
           ]);
-          return;
+          return {
+            turnId: id,
+            replyText: result.error,
+            responseLanguage: defaultLang,
+            isError: true,
+          };
         }
 
         const data = result.data;
+        const resolvedLang = data.responseLanguage ?? defaultLang;
         setBackendReachable(true);
 
         if (data.status === "action_ready" && (data.plannedActions?.length ?? 0) > 0) {
           if (!actionExecutors) {
+            const msg = "Workspace action services are not connected here.";
             setTurns((prev) => [
               {
                 id,
@@ -314,14 +405,20 @@ export function useAiCoach(params: {
                 model: data.model,
                 unavailableReason: "Workspace action executors are unavailable right now.",
                 observed: data.observed,
-                aiGuidance: "Workspace action services are not connected here.",
+                aiGuidance: msg,
                 suggestedPriorities: [],
                 referencedEntityIds: data.referencedEntityIds,
                 showObservedSnapshot: false,
+                responseLanguage: resolvedLang,
               },
               ...prev,
             ]);
-            return;
+            return {
+              turnId: id,
+              replyText: msg,
+              responseLanguage: resolvedLang,
+              isError: true,
+            };
           }
 
           const execution = await executeCoachPlannedActions(
@@ -335,6 +432,8 @@ export function useAiCoach(params: {
               workspaceId,
               prompt,
               todayIso,
+              inputLanguage: options?.inputLanguage,
+              responseLanguage: options?.responseLanguage,
               executedActions: execution.results,
             },
           });
@@ -342,6 +441,7 @@ export function useAiCoach(params: {
           const finalGuidance = feedback?.aiGuidance?.trim()
             ? feedback.aiGuidance.trim()
             : execution.messageMarkdown;
+          const actionLang = feedback?.responseLanguage ?? resolvedLang;
 
           const mergedRefs = {
             tasks: Array.from(
@@ -386,10 +486,16 @@ export function useAiCoach(params: {
               executedActions: execution.results,
               referencedEntityIds: mergedRefs,
               showObservedSnapshot: false,
+              responseLanguage: actionLang,
             },
             ...prev,
           ]);
-          return;
+          return {
+            turnId: id,
+            replyText: finalGuidance,
+            responseLanguage: actionLang,
+            isError: false,
+          };
         }
 
         setTurns((prev) => [
@@ -408,9 +514,411 @@ export function useAiCoach(params: {
             clarificationQuestion: data.clarificationQuestion,
             referencedEntityIds: data.referencedEntityIds,
             showObservedSnapshot: data.showObservedSnapshot,
+            responseLanguage: resolvedLang,
           },
           ...prev,
         ]);
+        const spokenReply =
+          data.aiGuidance?.trim() ||
+          data.clarificationQuestion?.trim() ||
+          data.unavailableReason?.trim() ||
+          "";
+        return {
+          turnId: id,
+          replyText: spokenReply,
+          responseLanguage: resolvedLang,
+          isError: data.status === "model_unavailable",
+        };
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [
+      submitting,
+      uid,
+      userProfile,
+      workspaceId,
+      conversationId,
+      turns,
+      tasks,
+      goals,
+      habits,
+      metricsByHabit,
+      focusSessions,
+      calendarEvents,
+      todayIso,
+      observed,
+      modelStatus,
+      actionExecutors,
+    ],
+  );
+
+  const askCoachStream = useCallback(
+    async (
+      rawPrompt: string,
+      options?: AskCoachStreamOptions,
+    ): Promise<AiCoachTurnOutcome | null> => {
+      const prompt = rawPrompt.trim();
+      if (!prompt || submitting) return null;
+
+      setSubmitting(true);
+      const createdAtIso = new Date().toISOString();
+      const id = `turn_${Date.now()}`;
+      const defaultLang = fallbackOutcomeLang(options);
+
+      try {
+        const nav = resolveNavigationCommand(prompt);
+        if (nav.kind === "clarify") {
+          setTurns((prev) => [
+            {
+              id,
+              prompt,
+              createdAtIso,
+              status: "needs_clarification",
+              intent: "navigation_action",
+              generatedWithAi: false,
+              model: modelStatus?.configuredModel ?? "qwen2.5:1.5b",
+              unavailableReason: null,
+              observed,
+              aiGuidance: nav.question,
+              suggestedPriorities: [],
+              clarificationQuestion: nav.question,
+              showObservedSnapshot: false,
+              responseLanguage: defaultLang,
+            },
+            ...prev,
+          ]);
+          return {
+            turnId: id,
+            replyText: nav.question,
+            responseLanguage: defaultLang,
+            isError: false,
+            streamAudioDelivered: false,
+          };
+        }
+
+        if (nav.kind === "navigate") {
+          if (!actionExecutors?.navigateToModule) {
+            const msg = "Workspace navigation is currently unavailable.";
+            return {
+              turnId: id,
+              replyText: msg,
+              responseLanguage: defaultLang,
+              isError: true,
+              streamAudioDelivered: false,
+            };
+          }
+          actionExecutors.navigateToModule(nav.moduleId);
+          setTurns((prev) => [
+            {
+              id,
+              prompt,
+              createdAtIso,
+              status: "action_ready",
+              intent: "navigation_action",
+              generatedWithAi: false,
+              model: modelStatus?.configuredModel ?? "qwen2.5:1.5b",
+              unavailableReason: null,
+              observed,
+              aiGuidance: nav.confirmation,
+              suggestedPriorities: [],
+              executedActions: [
+                {
+                  tool: "navigate_to_module",
+                  status: "succeeded",
+                  summary: nav.confirmation,
+                },
+              ],
+              showObservedSnapshot: false,
+              responseLanguage: defaultLang,
+            },
+            ...prev,
+          ]);
+          return {
+            turnId: id,
+            replyText: nav.confirmation,
+            responseLanguage: defaultLang,
+            isError: false,
+            streamAudioDelivered: false,
+          };
+        }
+
+        const idToken = uid ? await getCurrentUserIdToken() : null;
+        if (!uid || !idToken) {
+          return {
+            turnId: id,
+            replyText: "Sign in to request AI coaching.",
+            responseLanguage: defaultLang,
+            isError: true,
+            streamAudioDelivered: false,
+          };
+        }
+
+        const snapshot = buildCoachSnapshot({
+          tasks,
+          goals,
+          habits,
+          metricsByHabit,
+          focusSessions,
+          calendarEvents,
+          todayIso,
+        });
+        const resolvedUserProfile = await resolveAuthenticatedUserProfileContext(uid, userProfile);
+        const history = buildHistoryFromTurns(turns);
+
+        let turnInserted = false;
+        let streamedGuidance = "";
+        const payloadHolder: { current: AiCoachOrchestrationResponse | null } = { current: null };
+        let audioDeliveredCount = 0;
+
+        const upsertStreamingTurn = (patch: Partial<AiCoachTurn>) => {
+          setTurns((prev) => {
+            if (!turnInserted) {
+              turnInserted = true;
+              const initialTurn: AiCoachTurn = {
+                id,
+                prompt,
+                createdAtIso,
+                status: "ok",
+                generatedWithAi: true,
+                model: modelStatus?.configuredModel ?? "qwen2.5:1.5b",
+                unavailableReason: null,
+                observed,
+                aiGuidance: "",
+                suggestedPriorities: [],
+                responseLanguage: defaultLang,
+                ...patch,
+              };
+              return [initialTurn, ...prev];
+            }
+            return prev.map((t) => (t.id === id ? { ...t, ...patch } : t));
+          });
+        };
+
+        const streamResult = await streamVoiceChat({
+          idToken,
+          signal: options?.signal,
+          request: {
+            workspaceId,
+            conversationId,
+            prompt,
+            todayIso,
+            inputLanguage: options?.inputLanguage,
+            responseLanguage: options?.responseLanguage,
+            speechUncertain: options?.speechUncertain,
+            interactionMode: "voice",
+            userProfile: resolvedUserProfile ?? undefined,
+            history,
+            snapshot,
+            voice: options?.voice ?? "auto",
+            speed: options?.speed ?? "normal",
+            autoSpeak: options?.autoSpeak ?? true,
+          },
+          onEvent: (ev) => {
+            if (ev.type === "meta") {
+              setBackendReachable(true);
+              upsertStreamingTurn({
+                status: ev.payload.status,
+                intent: ev.payload.intent,
+                generatedWithAi: ev.payload.generatedWithAi,
+                model: ev.payload.model,
+                observed: ev.payload.observed,
+                referencedEntityIds: ev.payload.referencedEntityIds,
+                showObservedSnapshot: ev.payload.showObservedSnapshot,
+                responseLanguage: ev.payload.responseLanguage ?? defaultLang,
+              });
+            } else if (ev.type === "text_delta") {
+              streamedGuidance += ev.delta;
+              upsertStreamingTurn({ aiGuidance: streamedGuidance });
+            } else if (ev.type === "immediate") {
+              setBackendReachable(true);
+              payloadHolder.current = ev.payload;
+              if (ev.payload.status !== "action_ready") {
+                upsertStreamingTurn({
+                  status: ev.payload.status,
+                  intent: ev.payload.intent,
+                  generatedWithAi: ev.payload.generatedWithAi,
+                  model: ev.payload.model,
+                  unavailableReason: ev.payload.unavailableReason,
+                  observed: ev.payload.observed,
+                  aiGuidance: ev.payload.aiGuidance,
+                  suggestedPriorities: ev.payload.suggestedPriorities,
+                  clarificationQuestion: ev.payload.clarificationQuestion,
+                  referencedEntityIds: ev.payload.referencedEntityIds,
+                  showObservedSnapshot: ev.payload.showObservedSnapshot,
+                  responseLanguage: ev.payload.responseLanguage ?? defaultLang,
+                });
+              }
+            } else if (ev.type === "audio_chunk") {
+              audioDeliveredCount += 1;
+              options?.onAudioChunk?.({
+                turnId: id,
+                index: ev.index,
+                text: ev.text,
+                language: ev.language,
+                wavBase64: ev.wavBase64,
+              });
+            } else if (ev.type === "done") {
+              payloadHolder.current = ev.payload;
+              if (ev.payload.status !== "action_ready") {
+                upsertStreamingTurn({
+                  status: ev.payload.status,
+                  intent: ev.payload.intent,
+                  generatedWithAi: ev.payload.generatedWithAi,
+                  model: ev.payload.model,
+                  unavailableReason: ev.payload.unavailableReason,
+                  observed: ev.payload.observed,
+                  aiGuidance: ev.payload.aiGuidance || streamedGuidance,
+                  suggestedPriorities: ev.payload.suggestedPriorities,
+                  clarificationQuestion: ev.payload.clarificationQuestion,
+                  referencedEntityIds: ev.payload.referencedEntityIds,
+                  showObservedSnapshot: ev.payload.showObservedSnapshot,
+                  responseLanguage: ev.payload.responseLanguage ?? defaultLang,
+                });
+              }
+            }
+          },
+        });
+
+        if (!streamResult.ok) {
+          if (streamResult.aborted) {
+            return {
+              turnId: id,
+              replyText: streamedGuidance.trim(),
+              responseLanguage: defaultLang,
+              isError: false,
+              streamAudioDelivered: audioDeliveredCount > 0,
+            };
+          }
+          upsertStreamingTurn({
+            status: "backend_unreachable",
+            generatedWithAi: false,
+            unavailableReason: streamResult.error,
+            aiGuidance: "",
+          });
+          return {
+            turnId: id,
+            replyText: streamResult.error,
+            responseLanguage: defaultLang,
+            isError: true,
+            streamAudioDelivered: false,
+          };
+        }
+
+        const data = payloadHolder.current;
+        if (!data) {
+          return {
+            turnId: id,
+            replyText: streamedGuidance.trim(),
+            responseLanguage: defaultLang,
+            isError: false,
+            streamAudioDelivered: audioDeliveredCount > 0,
+          };
+        }
+
+        const resolvedLang = data.responseLanguage ?? defaultLang;
+        if (data.status === "action_ready" && (data.plannedActions?.length ?? 0) > 0) {
+          if (!actionExecutors) {
+            const msg = "Workspace action services are not connected here.";
+            upsertStreamingTurn({
+              status: "needs_clarification",
+              intent: data.intent,
+              generatedWithAi: false,
+              model: data.model,
+              observed: data.observed,
+              aiGuidance: msg,
+              responseLanguage: resolvedLang,
+            });
+            return {
+              turnId: id,
+              replyText: msg,
+              responseLanguage: resolvedLang,
+              isError: true,
+              streamAudioDelivered: false,
+            };
+          }
+
+          const execution = await executeCoachPlannedActions(
+            data.plannedActions ?? [],
+            actionExecutors,
+          );
+          const feedback = await reportAiActionExecution({
+            idToken,
+            request: {
+              workspaceId,
+              prompt,
+              todayIso,
+              inputLanguage: options?.inputLanguage,
+              responseLanguage: options?.responseLanguage,
+              interactionMode: "voice",
+              executedActions: execution.results,
+            },
+          });
+          const finalGuidance = feedback?.aiGuidance?.trim()
+            ? feedback.aiGuidance.trim()
+            : execution.messageMarkdown;
+          const actionLang = feedback?.responseLanguage ?? resolvedLang;
+          const mergedRefs = {
+            tasks: Array.from(
+              new Set([
+                ...(data.referencedEntityIds?.tasks ?? []),
+                ...execution.createdRefs.tasks,
+              ]),
+            ),
+            goals: Array.from(
+              new Set([
+                ...(data.referencedEntityIds?.goals ?? []),
+                ...execution.createdRefs.goals,
+              ]),
+            ),
+            habits: Array.from(
+              new Set([
+                ...(data.referencedEntityIds?.habits ?? []),
+                ...execution.createdRefs.habits,
+              ]),
+            ),
+            events: Array.from(
+              new Set([
+                ...(data.referencedEntityIds?.events ?? []),
+                ...execution.createdRefs.events,
+              ]),
+            ),
+          };
+          upsertStreamingTurn({
+            status: "action_ready",
+            intent: data.intent,
+            generatedWithAi: Boolean(feedback?.generatedWithAi),
+            model: feedback?.model ?? data.model,
+            unavailableReason: null,
+            observed: data.observed,
+            aiGuidance: finalGuidance,
+            suggestedPriorities: [],
+            executedActions: execution.results,
+            referencedEntityIds: mergedRefs,
+            showObservedSnapshot: false,
+            responseLanguage: actionLang,
+          });
+          return {
+            turnId: id,
+            replyText: finalGuidance,
+            responseLanguage: actionLang,
+            isError: false,
+            streamAudioDelivered: false,
+          };
+        }
+
+        const spokenReply =
+          data.aiGuidance?.trim() ||
+          data.clarificationQuestion?.trim() ||
+          data.unavailableReason?.trim() ||
+          streamedGuidance.trim();
+        return {
+          turnId: id,
+          replyText: spokenReply,
+          responseLanguage: resolvedLang,
+          isError: data.status === "model_unavailable",
+          streamAudioDelivered: audioDeliveredCount > 0,
+        };
       } finally {
         setSubmitting(false);
       }
@@ -436,6 +944,8 @@ export function useAiCoach(params: {
   );
 
   return {
+    uid,
+    workspaceId,
     backendReachable,
     modelStatus,
     statusError,
@@ -445,6 +955,7 @@ export function useAiCoach(params: {
     submitting,
     refreshStatus,
     askCoach,
+    askCoachStream,
     clearConversation,
   };
 }

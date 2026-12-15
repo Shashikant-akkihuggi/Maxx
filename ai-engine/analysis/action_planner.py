@@ -8,6 +8,7 @@ import json
 import re
 from typing import Any
 
+from analysis.multilingual import normalize_multilingual_for_routing
 from inference.ollama_client import OllamaClient
 
 _ISO_DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
@@ -51,6 +52,16 @@ def _end_of_month(year: int, month: int) -> datetime.date:
 
 
 def _extract_date(prompt: str, today_iso: str) -> str | None:
+    result = _extract_date_from_text(prompt, today_iso)
+    if result:
+        return result
+    routed = normalize_multilingual_for_routing(prompt)
+    if routed != prompt:
+        return _extract_date_from_text(routed, today_iso)
+    return None
+
+
+def _extract_date_from_text(prompt: str, today_iso: str) -> str | None:
     m = _ISO_DATE_RE.search(prompt)
     if m:
         return m.group(1)
@@ -201,7 +212,42 @@ def _extract_quoted_or_clause_title(prompt: str, kind_words: str) -> str | None:
         candidate = _clean_extracted_title(prefix_obj.group(1))
         if _has_substantive_title_words(candidate):
             return candidate
+
+    indic_title = _extract_multilingual_title(prompt)
+    if indic_title and _has_substantive_title_words(indic_title):
+        return indic_title
     return None
+
+
+_INDIC_BOILERPLATE_RE = re.compile(
+    r"(?:ಹೆಸರಿನ|ಎಂಬ|ಇವತ್ತಿಗೆ|ಇವತ್ತು|ಇಂದಿನ|ಇಂದು|ನಾಳೆಗೆ|ನಾಳೆ|ನಿನ್ನೆ|ನನ್ನ|ಒಂದು|ಹೊಸ|"
+    r"ಟಾಸ್ಕ್‌ಗಳನ್ನು|ಟಾಸ್ಕ್ಸ್|ಟಾಸ್ಕ್|ಕೆಲಸವನ್ನು|ಕೆಲಸಗಳು|ಕೆಲಸ|ಗುರಿ|ಅಭ್ಯಾಸ|"
+    r"ಸೇರಿಸು|ಮಾಡು|ಮಾಡಿ|ರಚಿಸು|ಕ್ರಿಯೇಟ್|ಆಡ್|ಗಾಗಿ|"
+    r"इस\s+महीने\s+के\s+अंत\s+तक|इस\s+महीने\s+के\s+अंत|आज\s+के\s+लिए|कल\s+के\s+लिए|"
+    r"नाम\s+का|नाम\s+से|के\s+लिए|आज\s+का|आज\s+के|आज|कल|मेरा|मेरी|मेरे|एक|नया|नई|"
+    r"टास्क्स|टास्क|काम|लक्ष्य|गोल|आदत|बनाओ|बनाएं|जोड़ो|करो|रखो|क्रिएट|ऐड|"
+    r"ಈ\s+ತಿಂಗಳ\s+ಕೊನೆಗೆ?|ಮಹೀನೆ)",
+    re.IGNORECASE,
+)
+
+
+def _extract_multilingual_title(prompt: str) -> str | None:
+    """Strip Indic/Romanized command scaffolding while preserving the user's actual entity title."""
+    cleaned = _ISO_DATE_RE.sub(" ", prompt)
+    cleaned = _TIME_24H_RE.sub(" ", cleaned)
+    cleaned = _INDIC_BOILERPLATE_RE.sub(" ", cleaned)
+    tokens: list[str] = []
+    for raw_tok in cleaned.split():
+        tok = raw_tok.strip(" .,!?;:\"'()-")
+        if not tok:
+            continue
+        if tok.lower() in _NON_TITLE_WORDS or tok.lower() in _MULTILINGUAL_NON_TITLE:
+            continue
+        tokens.append(raw_tok.strip(" .,!?;:\"'()"))
+    if not tokens:
+        return None
+    candidate = _clean_extracted_title(" ".join(tokens))
+    return candidate if len(candidate) >= 2 else None
 
 
 def _match_records(
@@ -222,7 +268,7 @@ def _match_records(
         "priority", "status", "due", "date", "category", "the", "a", "an", "to",
         "as", "for", "with", "called", "named", "please", "can", "you", "my",
     }
-    words = [w for w in re.findall(r"[a-z0-9]+", lower) if len(w) >= 3 and w not in stop]
+    words = [w for w in re.findall(r"[^\W_]+", lower, re.UNICODE) if len(w) >= 2 and w not in stop]
     if words:
         scored: list[tuple[int, dict[str, Any]]] = []
         for r in records:
@@ -263,11 +309,26 @@ _NON_TITLE_WORDS = frozenset(
     }
 )
 
+_MULTILINGUAL_NON_TITLE = frozenset(
+    {
+        "nanna", "ninna", "ivattu", "indu", "nale", "ninne", "kelasa", "guri", "abhyasa",
+        "maadu", "maadi", "serisu", "alisu", "torisu", "max",
+        "mera", "meri", "mere", "aaj", "kal", "kaam", "lakshya", "aadat",
+        "banao", "banana", "jodo", "karo", "dikhao", "do", "ke", "liye", "naam", "ka",
+        "ek", "naya", "nayi",
+    }
+)
+
 
 def _has_substantive_title_words(prompt: str) -> bool:
     cleaned = _ISO_DATE_RE.sub(" ", prompt.lower())
     cleaned = _TIME_24H_RE.sub(" ", cleaned)
-    tokens = [w for w in re.findall(r"[a-z0-9]+", cleaned) if w not in _NON_TITLE_WORDS]
+    cleaned = _INDIC_BOILERPLATE_RE.sub(" ", cleaned)
+    tokens = [
+        w
+        for w in re.findall(r"[^\W_]+", cleaned, re.UNICODE)
+        if w not in _NON_TITLE_WORDS and w not in _MULTILINGUAL_NON_TITLE
+    ]
     return len(tokens) > 0
 
 
@@ -324,7 +385,9 @@ _NAV_PREFIX_RE = re.compile(
 
 
 def _plan_navigation_action(prompt: str) -> dict[str, Any]:
-    cleaned = _NAV_PREFIX_RE.sub("", prompt.strip()).strip(" .!?,")
+    routed = normalize_multilingual_for_routing(prompt)
+    cleaned = _NAV_PREFIX_RE.sub("", routed.strip()).strip(" .!?,")
+    cleaned = re.sub(r"\s+(?:open|show)(?:\s+do)?$", "", cleaned, flags=re.IGNORECASE).strip()
     cleaned = re.sub(r"\s+(?:module|page|tab|view|screen|section)$", "", cleaned, flags=re.IGNORECASE).strip()
     lower = cleaned.lower()
 
@@ -418,7 +481,7 @@ def plan_workspace_action(
     - `action_ready` (with validated `plannedActions` matching existing workspace services)
     Never claims execution already occurred.
     """
-    lower = prompt.lower()
+    lower = normalize_multilingual_for_routing(prompt).lower()
     tasks: list[dict[str, Any]] = list(snapshot.get("tasks") or [])
     goals: list[dict[str, Any]] = list(snapshot.get("goals") or [])
     habits: list[dict[str, Any]] = list(snapshot.get("habits") or [])

@@ -36,7 +36,7 @@ export function SilkCanvas({ className }: SilkCanvasProps) {
       <div
         aria-hidden
         className={cn(
-          "h-full w-full bg-[radial-gradient(120%_100%_at_50%_0%,#0B3D5C_0%,#082A46_52%,#071B33_100%)]",
+          "h-full w-full bg-[radial-gradient(120%_100%_at_50%_0%,#0E2719_0%,#06110C_52%,#171717_100%)]",
           className,
         )}
       />

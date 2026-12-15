@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
 from analysis.identity_resolver import is_identity_question
+from analysis.multilingual import (
+    contains_multilingual_markers,
+    normalize_multilingual_for_routing,
+)
 
 INTENTS = (
     "general_conversation",
@@ -50,7 +55,8 @@ _RECOMMENDATION_RE = re.compile(
     r"\b(what\s+should\s+i\s+(do|focus|work|prioritize)|prioritize\s+today|"
     r"recommend|recommendations|improve|improvements|advice|coaching|"
     r"suggest\s+(daily\s+)?priorit|what\s+next|how\s+can\s+i\s+be\s+more\s+productive|"
-    r"help\s+me\s+plan)\b",
+    r"help\s+me\s+plan|organize(?:\s+(?:my\s+)?(?:tasks?|day|week|schedule))?|"
+    r"schedule\s+plan|plan\s+(?:my|today|week|schedule|do))\b",
     re.IGNORECASE,
 )
 
@@ -73,7 +79,8 @@ _NAVIGATION_CMD_RE = re.compile(
     r"^(?:please\s+|can\s+you\s+|could\s+you\s+)?"
     r"(?:open|show|go\s+to|go|navigate\s+to|navigate|switch\s+to|take\s+me\s+to|view)"
     r"(?:\s+(?:the|my))?(?:\s+.*)?$|"
-    r"^(?:please\s+)?start\s+focus(?:\s+(?:mode|view|page|timer|sessions?))?[!?. ]*$",
+    r"^(?:please\s+)?start\s+focus(?:\s+(?:mode|view|page|timer|sessions?))?[!?. ]*$|"
+    r"^(?:my\s+)?(?:dashboard|home|overview|tasks?|goals?|habits?|focus(?:\s+sessions?)?|calendar|schedule|analytics|productivity\s+analytics|ai\s+coach|coach)\s+(?:open|show)(?:\s+do)?[!?. ]*$",
     re.IGNORECASE,
 )
 
@@ -122,17 +129,43 @@ def _infer_followup_domain(history: list[dict[str, Any]]) -> str | None:
     return None
 
 
+def _llm_classify_multilingual_fallback(prompt: str, client: Any) -> str | None:
+    """Use local Ollama JSON classification only when deterministic multilingual rules are inconclusive."""
+    try:
+        if not client or not client.is_available():
+            return None
+        allowed = ", ".join(INTENTS)
+        raw = client.generate(
+            f"Classify this user message (which may be in English, Kannada, Hindi, or mixed language) "
+            f'into exactly one intent from [{allowed}]. Return JSON {{"intent": "<intent>"}}.\nMessage: {prompt}',
+            system="Return valid JSON only with key 'intent'.",
+            temperature=0.0,
+            num_predict=40,
+            response_format="json",
+        )
+        parsed = json.loads(raw)
+        candidate = str(parsed.get("intent", "")).strip()
+        if candidate in INTENTS:
+            return candidate
+    except Exception:
+        return None
+    return None
+
+
 def classify_intent(
     prompt: str,
     history: list[dict[str, Any]] | None = None,
+    client: Any | None = None,
 ) -> str:
     """Classify the user's message into one of the supported MAX AI Coach intents."""
     text = prompt.strip()
-    lower = text.lower()
     hist = history or []
 
     if not text:
         return "ambiguous_or_unsupported"
+
+    routed = normalize_multilingual_for_routing(text)
+    lower = routed.lower()
 
     if _UNSUPPORTED_EXTERNAL_RE.search(lower):
         return "ambiguous_or_unsupported"
@@ -208,6 +241,10 @@ def classify_intent(
     if _FOCUS_WORD_RE.search(lower) and not _RECOMMENDATION_RE.search(lower):
         return "focus_question"
 
+    # Productivity recommendations (before generic workspace queries so "organize my tasks" / "plan my schedule" route here)
+    if _RECOMMENDATION_RE.search(lower):
+        return "productivity_recommendation"
+
     # Workspace data queries & follow-ups
     if _WORKSPACE_QUERY_RE.search(lower):
         return "workspace_data_question"
@@ -226,10 +263,6 @@ def classify_intent(
             return "workspace_data_question"
         return "ambiguous_or_unsupported"
 
-    # Productivity recommendations (only when explicitly asking for advice / priorities)
-    if _RECOMMENDATION_RE.search(lower):
-        return "productivity_recommendation"
-
     # Explicit greetings / capability query
     if _SMALLTALK_RE.match(lower):
         if "what can you do" in lower:
@@ -241,6 +274,12 @@ def classify_intent(
     # Very vague 1-2 word ambiguous prompt like "maybe" or "stuff"
     if len(re.findall(r"\w+", lower)) == 1 and lower in {"it", "that", "this", "more", "do", "fix"}:
         return "ambiguous_or_unsupported"
+
+    # Optional Qwen fallback strictly for ambiguous multilingual / code-switched utterances
+    if client is not None and contains_multilingual_markers(text) and len(text.split()) >= 2:
+        fallback = _llm_classify_multilingual_fallback(text, client)
+        if fallback:
+            return fallback
 
     return "general_conversation"
 

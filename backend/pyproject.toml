@@ -8,6 +8,24 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
     "pydantic>=2.9.0",
     "pydantic-settings>=2.6.0",
+    "python-multipart>=0.0.12",
+    "imageio-ffmpeg>=0.5.1",
+]
+
+[project.optional-dependencies]
+voice = [
+    "torch>=2.5.0",
+    "transformers>=4.46.0",
+    "safetensors>=0.4.5",
+    "numpy>=1.26.0",
+    "soundfile>=0.12.1",
+    "misaki[en]>=0.7.0",
+    "espeakng-loader>=0.2.4",
+    "phonemizer-fork>=3.3.0",
+    "spacy>=3.7.0",
+    "num2words>=0.5.13",
+    "kokoro-onnx>=0.6.0",
+    "onnxruntime>=1.20.0",
 ]
 
 [tool.uv]
