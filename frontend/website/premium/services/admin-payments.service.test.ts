@@ -2,7 +2,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  AdminAuditActionBadge,
+  AdminPaymentStatusBadge,
+} from "@/premium/components/AdminPaymentStatusBadge";
 import { AdminPaymentsPage } from "@/premium/pages/AdminPaymentsPage";
+import {
+  getPaymentStatusSpec,
+  isPaymentReviewable,
+} from "@/premium/utils/admin-payment-status";
 import {
   approveAdminPayment,
   checkAdminAccess,
@@ -49,22 +57,40 @@ describe("Admin Panel navigation visibility", () => {
     expect(adminHtml).toContain("Admin Panel");
   });
 
-  it("renders AdminPaymentsPage with all five sections and summary count cards", () => {
+  it("renders redesigned AdminPaymentsPage with KPI strip, sections, and verification status badges", () => {
     const html = renderToStaticMarkup(
-      createElement(AdminPaymentsPage, { onBackToDashboard: () => {} }),
+      createElement(AdminPaymentsPage, {
+        adminEmail: "admin@max.local",
+        onBackToDashboard: () => {},
+      }),
     );
 
     expect(html).toContain("Payment Verification Dashboard");
-    expect(html).toContain("Total Orders");
-    expect(html).toContain("Pending");
+    expect(html).toContain("Total Payments");
+    expect(html).toContain("Pending Verification");
+    expect(html).toContain("Awaiting UTR");
     expect(html).toContain("Approved");
     expect(html).toContain("Rejected");
-    expect(html).toContain("Awaiting UTR");
     expect(html).toContain("Overview");
     expect(html).toContain("Pending Payments");
     expect(html).toContain("Approved Payments");
     expect(html).toContain("Rejected Payments");
     expect(html).toContain("Verification History");
+
+    const pendingBadge = renderToStaticMarkup(
+      createElement(AdminPaymentStatusBadge, { status: "PENDING_ADMIN_VERIFICATION" }),
+    );
+    expect(pendingBadge).toContain("Pending Verification");
+    expect(getPaymentStatusSpec("RECONCILED").label).toBe("Approved");
+    expect(getPaymentStatusSpec("FAILED").label).toBe("Rejected");
+    expect(isPaymentReviewable("PENDING_ADMIN_VERIFICATION")).toBe(true);
+    expect(isPaymentReviewable("MANUAL_REVIEW")).toBe(true);
+    expect(isPaymentReviewable("RECONCILED")).toBe(false);
+
+    const approveAuditBadge = renderToStaticMarkup(
+      createElement(AdminAuditActionBadge, { action: "APPROVED" }),
+    );
+    expect(approveAuditBadge).toContain("APPROVED");
   });
 });
 
@@ -201,6 +227,59 @@ describe("Admin payments API client", () => {
     const emptyReject = await rejectAdminPayment("user-1", "MAXPREM-1", "   ");
     expect(emptyReject.ok).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends approve notes and reject reason cleanly to backend admin endpoints", async () => {
+    getIdTokenMock.mockResolvedValue("admin-token-1");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          payment: {
+            uid: "user-1",
+            orderId: "MAXPREM-100",
+            status: "RECONCILED",
+            amountPaise: 10000,
+            currency: "INR",
+          },
+          subscription: { plan: "premium", status: "active" },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          payment: {
+            uid: "user-2",
+            orderId: "MAXPREM-101",
+            status: "FAILED",
+            rejectionReason: "UTR mismatch",
+            amountPaise: 10000,
+            currency: "INR",
+          },
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const appRes = await approveAdminPayment("user-1", "MAXPREM-100", "Verified in bank app");
+    expect(appRes.ok).toBe(true);
+    expect(String(fetchMock.mock.calls[0][0])).toContain(
+      "/premium/admin/payments/user-1/MAXPREM-100/approve",
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+      notes: "Verified in bank app",
+    });
+
+    const rejRes = await rejectAdminPayment("user-2", "MAXPREM-101", "UTR mismatch");
+    expect(rejRes.ok).toBe(true);
+    expect(String(fetchMock.mock.calls[1][0])).toContain(
+      "/premium/admin/payments/user-2/MAXPREM-101/reject",
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({
+      reason: "UTR mismatch",
+    });
   });
 });
 

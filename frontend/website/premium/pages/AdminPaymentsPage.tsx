@@ -5,26 +5,32 @@ import type {
   AdminPaymentReviewItem,
   AdminPaymentSummaryCounts,
 } from "@max/contracts";
-import { Button, Input, LoadingState, Modal, cn } from "@max/ui";
+import { Button, Input, LoadingState, cn } from "@max/ui";
 
+import { AdminPaymentDetailModal } from "@/premium/components/AdminPaymentDetailModal";
+import {
+  AdminAuditActionBadge,
+  AdminPaymentStatusBadge,
+} from "@/premium/components/AdminPaymentStatusBadge";
+import { isPaymentReviewable } from "@/premium/utils/admin-payment-status";
 import {
   approveAdminPayment,
   fetchAdminAuditRecords,
   fetchAdminPayments,
   rejectAdminPayment,
 } from "@/premium/services/admin-payments.service";
-import { PREMIUM_PURCHASE_OFFER, formatPremiumPrice } from "@/premium/services/premium-payment.service";
+import {
+  PREMIUM_PURCHASE_OFFER,
+  formatPremiumPrice,
+} from "@/premium/services/premium-payment.service";
 
 export interface AdminPaymentsPageProps {
+  adminEmail?: string | null;
   onBackToDashboard?: () => void;
 }
 
-type AdminSection =
-  | "overview"
-  | "pending"
-  | "approved"
-  | "rejected"
-  | "history";
+type AdminSection = "overview" | "pending" | "approved" | "rejected" | "history";
+type DateRangePreset = "all" | "today" | "7d" | "30d" | "custom";
 
 const SECTION_TABS: Array<{ id: AdminSection; label: string }> = [
   { id: "overview", label: "Overview" },
@@ -34,11 +40,65 @@ const SECTION_TABS: Array<{ id: AdminSection; label: string }> = [
   { id: "history", label: "Verification History" },
 ];
 
+const STATUS_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "ALL", label: "All statuses" },
+  { value: "PENDING_ADMIN_VERIFICATION", label: "Pending Verification" },
+  { value: "MANUAL_REVIEW", label: "Manual Review" },
+  { value: "INITIATED", label: "Awaiting UTR" },
+  { value: "RECONCILED", label: "Approved" },
+  { value: "FAILED", label: "Rejected / Failed" },
+  { value: "EXPIRED", label: "Expired" },
+  { value: "CANCELLED", label: "Cancelled" },
+];
+
+const PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
+
 function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
   return parsed.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function getOrderTimestampIso(item: AdminPaymentReviewItem): string | null {
+  return item.utrSubmittedAt ?? item.createdAt ?? item.updatedAt ?? null;
+}
+
+function matchesDateFilter(
+  iso: string | null | undefined,
+  preset: DateRangePreset,
+  fromDate: string,
+  toDate: string,
+): boolean {
+  if (preset === "all") return true;
+  if (!iso) return false;
+  const target = new Date(iso);
+  if (Number.isNaN(target.getTime())) return false;
+
+  const now = new Date();
+  if (preset === "today") {
+    return (
+      target.getFullYear() === now.getFullYear() &&
+      target.getMonth() === now.getMonth() &&
+      target.getDate() === now.getDate()
+    );
+  }
+  if (preset === "7d" || preset === "30d") {
+    const days = preset === "7d" ? 7 : 30;
+    const cutoff = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+    return target >= cutoff;
+  }
+  if (preset === "custom") {
+    if (fromDate) {
+      const start = new Date(`${fromDate}T00:00:00`);
+      if (!Number.isNaN(start.getTime()) && target < start) return false;
+    }
+    if (toDate) {
+      const end = new Date(`${toDate}T23:59:59.999`);
+      if (!Number.isNaN(end.getTime()) && target > end) return false;
+    }
+  }
+  return true;
 }
 
 function deriveSummaryCounts(
@@ -51,7 +111,7 @@ function deriveSummaryCounts(
   let rejected = 0;
   let awaitingUtr = 0;
   for (const item of items) {
-    if (item.status === "PENDING_ADMIN_VERIFICATION" || item.status === "MANUAL_REVIEW") {
+    if (isPaymentReviewable(item.status)) {
       pendingVerification += 1;
     } else if (item.status === "RECONCILED") {
       approved += 1;
@@ -70,25 +130,48 @@ function deriveSummaryCounts(
   };
 }
 
+function formatInrAmount(amountPaise: number | null | undefined): string {
+  const safePaise =
+    typeof amountPaise === "number" && Number.isFinite(amountPaise) && amountPaise > 0
+      ? amountPaise
+      : PREMIUM_PURCHASE_OFFER.amount;
+  return `${formatPremiumPrice({ ...PREMIUM_PURCHASE_OFFER, amount: safePaise })}.00`;
+}
+
 /**
- * Authenticated administrator payment verification dashboard (`/admin/payments`).
+ * Authenticated financial administration dashboard (`/admin/payments`).
  *
- * Only rendered after backend verification (`GET /premium/admin/access`), and every
- * list, audit, approve, and reject action is independently enforced server-side
- * by `require_admin_user`.
+ * Rendered strictly behind server-verified `GET /premium/admin/access`, and
+ * every payment list, audit log, approval, and rejection is enforced
+ * server-side by `require_admin_user`.
  */
-export function AdminPaymentsPage({ onBackToDashboard }: AdminPaymentsPageProps) {
+export function AdminPaymentsPage({ adminEmail }: AdminPaymentsPageProps) {
   const [section, setSection] = useState<AdminSection>("overview");
   const [payments, setPayments] = useState<AdminPaymentReviewItem[]>([]);
   const [serverCounts, setServerCounts] = useState<AdminPaymentSummaryCounts | undefined>();
   const [auditEntries, setAuditEntries] = useState<AdminAuditRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busyOrderKey, setBusyOrderKey] = useState<string | null>(null);
-  const [notesByOrder, setNotesByOrder] = useState<Record<string, string>>({});
-  const [rejectReasonByOrder, setRejectReasonByOrder] = useState<Record<string, string>>({});
-  const [feedbackByOrder, setFeedbackByOrder] = useState<Record<string, string>>({});
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+
+  // Payment table filters & pagination
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [datePreset, setDatePreset] = useState<DateRangePreset>("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [pageSize, setPageSize] = useState<number>(10);
+  const [page, setPage] = useState(1);
+
+  // Audit history filters & pagination
+  const [auditSearch, setAuditSearch] = useState("");
+  const [auditPage, setAuditPage] = useState(1);
+
+  // Selected payment verification modal state
   const [selectedOrder, setSelectedOrder] = useState<AdminPaymentReviewItem | null>(null);
+  const [busyOrderKey, setBusyOrderKey] = useState<string | null>(null);
+  const [modalFeedback, setModalFeedback] = useState<string | null>(null);
+  const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
 
   const loadDashboardData = useCallback(async () => {
     setLoading(true);
@@ -108,414 +191,235 @@ export function AdminPaymentsPage({ onBackToDashboard }: AdminPaymentsPageProps)
 
     setPayments(paymentsRes.payments);
     setServerCounts(paymentsRes.counts);
+    setLastSyncedAt(new Date().toISOString());
+
     if (auditRes.ok) {
       setAuditEntries(auditRes.audit);
     }
+
+    setSelectedOrder((current) => {
+      if (!current?.orderId) return current;
+      return (
+        paymentsRes.payments.find(
+          (item) => item.uid === current.uid && item.orderId === current.orderId,
+        ) ?? current
+      );
+    });
   }, []);
 
   useEffect(() => {
     void loadDashboardData();
   }, [loadDashboardData]);
 
+  // Reset pagination whenever filters or section change
+  useEffect(() => {
+    setPage(1);
+  }, [section, searchQuery, statusFilter, datePreset, fromDate, toDate, pageSize]);
+
+  useEffect(() => {
+    setAuditPage(1);
+  }, [auditSearch]);
+
   const counts = useMemo(
     () => deriveSummaryCounts(payments, serverCounts),
     [payments, serverCounts],
   );
 
+  // Map UID -> customer email/name so Verification History can show Customer email cleanly
+  const customerLookup = useMemo(() => {
+    const map = new Map<string, { email: string | null; displayName: string | null }>();
+    for (const item of payments) {
+      if (!map.has(item.uid) && (item.userEmail || item.userDisplayName)) {
+        map.set(item.uid, {
+          email: item.userEmail ?? null,
+          displayName: item.userDisplayName ?? null,
+        });
+      }
+    }
+    return map;
+  }, [payments]);
+
   const pendingPayments = useMemo(
-    () =>
-      payments.filter(
-        (item) =>
-          item.status === "PENDING_ADMIN_VERIFICATION" || item.status === "MANUAL_REVIEW",
-      ),
+    () => payments.filter((item) => isPaymentReviewable(item.status)),
     [payments],
   );
 
-  const approvedPayments = useMemo(
-    () => payments.filter((item) => item.status === "RECONCILED"),
-    [payments],
-  );
-
-  const rejectedPayments = useMemo(
-    () =>
-      payments.filter(
+  const sectionBasePayments = useMemo(() => {
+    if (section === "pending") return pendingPayments;
+    if (section === "approved") return payments.filter((item) => item.status === "RECONCILED");
+    if (section === "rejected") {
+      return payments.filter(
         (item) =>
-          item.status === "FAILED" ||
-          item.status === "EXPIRED" ||
-          item.status === "CANCELLED",
-      ),
-    [payments],
-  );
+          item.status === "FAILED" || item.status === "EXPIRED" || item.status === "CANCELLED",
+      );
+    }
+    return payments;
+  }, [payments, pendingPayments, section]);
+
+  const filteredPayments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return sectionBasePayments.filter((item) => {
+      if (section === "overview" && statusFilter !== "ALL" && item.status !== statusFilter) {
+        return false;
+      }
+      if (!matchesDateFilter(getOrderTimestampIso(item), datePreset, fromDate, toDate)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (item.userEmail ?? "").toLowerCase().includes(q) ||
+        (item.userDisplayName ?? "").toLowerCase().includes(q) ||
+        item.uid.toLowerCase().includes(q) ||
+        (item.orderId ?? "").toLowerCase().includes(q) ||
+        (item.transactionReference ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [sectionBasePayments, section, statusFilter, datePreset, fromDate, toDate, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredPayments.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedPayments = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredPayments.slice(start, start + pageSize);
+  }, [filteredPayments, safePage, pageSize]);
+
+  const filteredAuditEntries = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
+    if (!q) return auditEntries;
+    return auditEntries.filter((entry) => {
+      const custEmail = customerLookup.get(entry.uid)?.email ?? "";
+      return (
+        entry.orderId.toLowerCase().includes(q) ||
+        entry.uid.toLowerCase().includes(q) ||
+        custEmail.toLowerCase().includes(q) ||
+        (entry.utr ?? "").toLowerCase().includes(q) ||
+        (entry.adminEmail ?? "").toLowerCase().includes(q) ||
+        entry.action.toLowerCase().includes(q) ||
+        (entry.reason ?? "").toLowerCase().includes(q) ||
+        (entry.notes ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [auditEntries, auditSearch, customerLookup]);
+
+  const auditTotalPages = Math.max(1, Math.ceil(filteredAuditEntries.length / pageSize));
+  const safeAuditPage = Math.min(auditPage, auditTotalPages);
+  const paginatedAudit = useMemo(() => {
+    const start = (safeAuditPage - 1) * pageSize;
+    return filteredAuditEntries.slice(start, start + pageSize);
+  }, [filteredAuditEntries, safeAuditPage, pageSize]);
+
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    (section === "overview" && statusFilter !== "ALL") ||
+    datePreset !== "all";
+
+  const clearPaymentFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("ALL");
+    setDatePreset("all");
+    setFromDate("");
+    setToDate("");
+  };
 
   const orderKey = (item: AdminPaymentReviewItem) => `${item.uid}:${item.orderId ?? ""}`;
 
-  const handleApprove = async (item: AdminPaymentReviewItem) => {
+  const handleOpenDetail = (item: AdminPaymentReviewItem) => {
+    setModalFeedback(null);
+    setSelectedOrder(item);
+  };
+
+  const handleApproveOrder = async (item: AdminPaymentReviewItem, notes: string) => {
     if (!item.orderId) return;
     const key = orderKey(item);
     setBusyOrderKey(key);
-    setFeedbackByOrder((prev) => ({ ...prev, [key]: "" }));
+    setModalFeedback(null);
+    setBannerSuccess(null);
 
-    const res = await approveAdminPayment(item.uid, item.orderId, notesByOrder[key]);
+    const res = await approveAdminPayment(item.uid, item.orderId, notes);
     setBusyOrderKey(null);
     if (!res.ok) {
-      setFeedbackByOrder((prev) => ({ ...prev, [key]: res.error }));
+      setModalFeedback(res.error);
       return;
     }
 
-    setFeedbackByOrder((prev) => ({
-      ...prev,
-      [key]: "Approved and activated Premium atomically.",
-    }));
+    setSelectedOrder(res.data.payment);
+    setModalFeedback(
+      "Approved and settled. Lifetime MAX Premium entitlement activated across all user workspaces.",
+    );
+    setBannerSuccess(
+      `Order ${item.orderId} approved (UTR ${item.transactionReference ?? "—"}) — Premium active for ${item.userEmail || item.uid}.`,
+    );
     await loadDashboardData();
   };
 
-  const handleReject = async (item: AdminPaymentReviewItem) => {
+  const handleRejectOrder = async (item: AdminPaymentReviewItem, reason: string) => {
     if (!item.orderId) return;
     const key = orderKey(item);
-    const reason = (rejectReasonByOrder[key] ?? "").trim();
-    if (!reason) {
-      setFeedbackByOrder((prev) => ({
-        ...prev,
-        [key]: "Enter a mandatory rejection reason before rejecting.",
-      }));
-      return;
-    }
-
     setBusyOrderKey(key);
-    setFeedbackByOrder((prev) => ({ ...prev, [key]: "" }));
+    setModalFeedback(null);
+    setBannerSuccess(null);
 
     const res = await rejectAdminPayment(item.uid, item.orderId, reason);
     setBusyOrderKey(null);
     if (!res.ok) {
-      setFeedbackByOrder((prev) => ({ ...prev, [key]: res.error }));
+      setModalFeedback(res.error);
       return;
     }
 
-    setFeedbackByOrder((prev) => ({ ...prev, [key]: "Payment claim rejected." }));
+    setSelectedOrder(res.data.payment);
+    setModalFeedback("Claim rejected and recorded in verification history.");
+    setBannerSuccess(`Order ${item.orderId} rejected and logged in audit history.`);
     await loadDashboardData();
   };
 
-  const renderPaymentCard = (item: AdminPaymentReviewItem) => {
-    const key = orderKey(item);
-    const isReviewable =
-      item.status === "PENDING_ADMIN_VERIFICATION" || item.status === "MANUAL_REVIEW";
-    const isBusy = busyOrderKey === key;
-    const feedback = feedbackByOrder[key];
-
-    return (
-      <section
-        key={key}
-        data-testid={`admin-payment-card-${item.orderId ?? key}`}
-        className="space-y-4 rounded-2xl border border-border bg-card p-5"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-sm font-semibold text-foreground">
-                {item.orderId}
-              </span>
-              <span
-                className={cn(
-                  "rounded-full border px-2.5 py-0.5 text-[11px] font-medium",
-                  item.status === "RECONCILED"
-                    ? "border-primary/40 bg-primary/10 text-primary"
-                    : item.status === "FAILED"
-                      ? "border-destructive/40 text-destructive"
-                      : "border-border bg-background-secondary text-foreground",
-                )}
-              >
-                {item.status}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {item.userDisplayName || "MAX User"}{" "}
-              {item.userEmail ? `(${item.userEmail})` : ""} · Customer UID:{" "}
-              <span className="font-mono text-foreground">{item.uid}</span>
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="text-right">
-              <div className="text-lg font-semibold text-foreground">
-                {formatPremiumPrice({
-                  ...PREMIUM_PURCHASE_OFFER,
-                  amount: item.amountPaise || PREMIUM_PURCHASE_OFFER.amount,
-                })}
-              </div>
-              <div className="text-[11px] text-muted-foreground">{item.currency}</div>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setSelectedOrder(item)}
-            >
-              View payment details
-            </Button>
-          </div>
-        </div>
-
-        <dl className="grid gap-3 rounded-xl border border-border bg-background-secondary p-3.5 text-xs sm:grid-cols-4">
-          <div>
-            <dt className="text-muted-foreground">Submitted UTR</dt>
-            <dd className="mt-0.5 font-mono font-semibold text-foreground">
-              {item.transactionReference || "Not submitted yet"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Submission Timestamp</dt>
-            <dd className="mt-0.5 text-foreground">
-              {formatDateTime(item.utrSubmittedAt ?? item.createdAt)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Customer Email</dt>
-            <dd className="mt-0.5 truncate text-foreground">
-              {item.userEmail || "Not available"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Reviewed By</dt>
-            <dd className="mt-0.5 truncate text-foreground">
-              {item.reviewedByEmail || item.reviewedByUid || "Pending review"}
-            </dd>
-          </div>
-        </dl>
-
-        {item.rejectionReason && (
-          <p className="rounded-lg border border-destructive/30 bg-background-secondary p-2.5 text-xs text-foreground">
-            <span className="font-medium text-destructive">Rejection reason: </span>
-            {item.rejectionReason}
-          </p>
-        )}
-
-        {isReviewable && (
-          <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Input
-                type="text"
-                placeholder="Optional bank-statement note (e.g. Verified in SBI statement)"
-                value={notesByOrder[key] ?? ""}
-                onChange={(e) =>
-                  setNotesByOrder((prev) => ({ ...prev, [key]: e.target.value }))
-                }
-                disabled={isBusy}
-                className="text-xs"
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="primary"
-                disabled={isBusy || !item.transactionReference}
-                onClick={() => void handleApprove(item)}
-              >
-                {isBusy ? "Processing…" : "Approve payment"}
-              </Button>
-            </div>
-
-            <div className="space-y-2">
-              <Input
-                type="text"
-                placeholder="Rejection reason (mandatory)"
-                value={rejectReasonByOrder[key] ?? ""}
-                onChange={(e) =>
-                  setRejectReasonByOrder((prev) => ({ ...prev, [key]: e.target.value }))
-                }
-                disabled={isBusy}
-                className="text-xs"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isBusy}
-                onClick={() => void handleReject(item)}
-              >
-                Reject payment
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {feedback && <p className="text-xs text-muted-foreground">{feedback}</p>}
-      </section>
-    );
+  const tabCountFor = (id: AdminSection): number | null => {
+    switch (id) {
+      case "overview":
+        return counts.total;
+      case "pending":
+        return counts.pendingVerification;
+      case "approved":
+        return counts.approved;
+      case "rejected":
+        return counts.rejected;
+      case "history":
+        return auditEntries.length;
+    }
   };
 
-  const renderSectionContent = () => {
-    if (section === "overview") {
-      return (
-        <div className="space-y-6">
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-foreground">
-                Pending Bank-Statement Verification ({pendingPayments.length})
-              </h2>
-              {pendingPayments.length > 0 && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setSection("pending")}
-                >
-                  Open queue →
-                </Button>
-              )}
-            </div>
-            {pendingPayments.length === 0 ? (
-              <div className="rounded-2xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">
-                No payments are currently awaiting verification.
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {pendingPayments.slice(0, 3).map(renderPaymentCard)}
-              </div>
-            )}
-          </section>
-
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-foreground">
-                Recent Verification Activity
-              </h2>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setSection("history")}
-              >
-                Full history →
-              </Button>
-            </div>
-            {auditEntries.length === 0 ? (
-              <div className="rounded-2xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">
-                No approval or rejection audit records recorded yet.
-              </div>
-            ) : (
-              <div className="divide-y divide-border rounded-2xl border border-border bg-card">
-                {auditEntries.slice(0, 5).map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs"
-                  >
-                    <div className="space-y-0.5">
-                      <span className="font-semibold text-foreground">{entry.action}</span>{" "}
-                      <span className="font-mono text-muted-foreground">{entry.orderId}</span>
-                      {entry.utr && (
-                        <span className="ml-2 font-mono text-muted-foreground">
-                          UTR {entry.utr}
-                        </span>
-                      )}
-                      {entry.reason && (
-                        <p className="text-muted-foreground">Reason: {entry.reason}</p>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-muted-foreground">
-                      {formatDateTime(entry.createdAt)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-      );
-    }
-
-    if (section === "pending") {
-      return pendingPayments.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          No pending UTR submissions awaiting verification.
-        </div>
-      ) : (
-        <div className="space-y-4">{pendingPayments.map(renderPaymentCard)}</div>
-      );
-    }
-
-    if (section === "approved") {
-      return approvedPayments.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          No approved payments recorded yet.
-        </div>
-      ) : (
-        <div className="space-y-4">{approvedPayments.map(renderPaymentCard)}</div>
-      );
-    }
-
-    if (section === "rejected") {
-      return rejectedPayments.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          No rejected payment claims recorded.
-        </div>
-      ) : (
-        <div className="space-y-4">{rejectedPayments.map(renderPaymentCard)}</div>
-      );
-    }
-
-    // Verification History section
-    return auditEntries.length === 0 ? (
-      <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-        No verification audit records recorded yet.
-      </div>
-    ) : (
-      <div className="divide-y divide-border rounded-2xl border border-border bg-card">
-        {auditEntries.map((entry) => (
-          <div key={entry.id} className="space-y-1.5 p-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={cn(
-                    "rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase",
-                    entry.action === "APPROVED"
-                      ? "border-primary/40 bg-primary/10 text-primary"
-                      : "border-destructive/40 text-destructive",
-                  )}
-                >
-                  {entry.action}
-                </span>
-                <span className="font-mono font-semibold text-foreground">{entry.orderId}</span>
-                {entry.utr && (
-                  <span className="font-mono text-muted-foreground">UTR {entry.utr}</span>
-                )}
-              </div>
-              <span className="text-[11px] text-muted-foreground">
-                {formatDateTime(entry.createdAt)}
-              </span>
-            </div>
-            <div className="text-muted-foreground">
-              Customer UID: <span className="font-mono text-foreground">{entry.uid}</span> ·
-              Admin:{" "}
-              <span className="text-foreground">
-                {entry.adminEmail || entry.adminUid || "Unknown"}
-              </span>
-            </div>
-            {entry.reason && (
-              <p className="text-foreground">
-                <span className="text-destructive">Reason:</span> {entry.reason}
-              </p>
-            )}
-            {entry.notes && (
-              <p className="text-muted-foreground">Verification note: {entry.notes}</p>
-            )}
-          </div>
-        ))}
-      </div>
-    );
-  };
+  const settledTotalDisplay =
+    counts.approved > 0
+      ? formatPremiumPrice({
+          ...PREMIUM_PURCHASE_OFFER,
+          amount: counts.approved * PREMIUM_PURCHASE_OFFER.amount,
+        })
+      : "₹0";
 
   return (
     <div className="flex flex-col gap-6" data-testid="admin-payments-dashboard">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+      {/* Page Intro Bar */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span>Financial Operations</span>
+            <span>·</span>
+            <span>Manual UPI Reconciliation</span>
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Payment Verification Dashboard
           </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Check each 12-digit UTR against the receiving bank statement before approving MAX
-            Premium (₹100.00 INR).
+          <p className="text-xs text-muted-foreground">
+            Verify 12-digit UTR references against bank statement receipts before settling ₹100.00
+            INR MAX Lifetime Premium entitlements.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {lastSyncedAt && (
+            <span className="text-[11px] text-muted-foreground">
+              Synced {formatDateTime(lastSyncedAt)}
+            </span>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -523,174 +427,683 @@ export function AdminPaymentsPage({ onBackToDashboard }: AdminPaymentsPageProps)
             disabled={loading}
             onClick={() => void loadDashboardData()}
           >
-            {loading ? "Refreshing…" : "Refresh"}
+            {loading ? "Refreshing…" : "Refresh ledger"}
           </Button>
-          {onBackToDashboard && (
-            <Button type="button" variant="outline" size="sm" onClick={onBackToDashboard}>
-              Back to Workspace
-            </Button>
-          )}
         </div>
       </div>
 
-      {/* Summary Counts */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {[
-          { label: "Total Orders", value: counts.total },
-          { label: "Pending", value: counts.pendingVerification },
-          { label: "Approved", value: counts.approved },
-          { label: "Rejected", value: counts.rejected },
-          { label: "Awaiting UTR", value: counts.awaitingUtr },
-        ].map((card) => (
-          <div
-            key={card.label}
-            className="rounded-xl border border-border bg-card px-4 py-3"
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="rounded-lg border border-border bg-card p-4 shadow-card">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Total Payments
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
+            {counts.total}
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">All tracked UPI orders</div>
+        </div>
+
+        <div
+          className={cn(
+            "rounded-lg border bg-card p-4 shadow-card transition-colors",
+            counts.pendingVerification > 0
+              ? "border-amber-600/45 dark:border-amber-500/45"
+              : "border-border",
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              Pending Verification
+            </span>
+            {counts.pendingVerification > 0 && (
+              <span
+                className="h-2 w-2 rounded-full bg-amber-600 dark:bg-amber-400 animate-pulse"
+                aria-hidden="true"
+              />
+            )}
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
+            {counts.pendingVerification}
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">
+            {counts.pendingVerification > 0 ? "Requires bank check" : "Queue up to date"}
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-border bg-card p-4 shadow-card">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Awaiting UTR
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
+            {counts.awaitingUtr}
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">Initiated, no UTR yet</div>
+        </div>
+
+        <div className="rounded-lg border border-border bg-card p-4 shadow-card">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Approved
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
+            {counts.approved}
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">
+            {settledTotalDisplay}.00 INR settled
+          </div>
+        </div>
+
+        <div className="col-span-2 rounded-lg border border-border bg-card p-4 shadow-card lg:col-span-1">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Rejected
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
+            {counts.rejected}
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">
+            Failed, expired or cancelled
+          </div>
+        </div>
+      </div>
+
+      {/* Supporting Queue Alert / Status Strip */}
+      {!loading && !error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {counts.pendingVerification > 0 ? (
+              <>
+                <span className="inline-flex items-center rounded border border-amber-700/35 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:border-amber-500/45 dark:bg-amber-950/55 dark:text-amber-200">
+                  Action Required
+                </span>
+                <span className="text-foreground">
+                  <span className="font-semibold tabular-nums">{counts.pendingVerification}</span>{" "}
+                  {counts.pendingVerification === 1 ? "payment claim" : "payment claims"} awaiting
+                  administrator UTR reconciliation.
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">
+                No unverified UTR submissions in queue. Recent verified activity:{" "}
+                <span className="font-medium text-foreground">{auditEntries.length}</span> audit
+                records loaded.
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {adminEmail && (
+              <span className="text-[11px] text-muted-foreground">
+                Operator: <span className="font-medium text-foreground">{adminEmail}</span>
+              </span>
+            )}
+            {counts.pendingVerification > 0 && section !== "pending" && (
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                onClick={() => setSection("pending")}
+              >
+                Review pending queue ({counts.pendingVerification})
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {bannerSuccess && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-700/35 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-950/45 dark:text-emerald-200"
+        >
+          <span>{bannerSuccess}</span>
+          <button
+            type="button"
+            onClick={() => setBannerSuccess(null)}
+            className="text-[11px] font-medium underline underline-offset-2"
           >
-            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              {card.label}
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Navigation Tabs */}
+      <div
+        role="tablist"
+        aria-label="Admin payment sections"
+        className="flex flex-wrap gap-1.5 border-b border-border pb-3"
+      >
+        {SECTION_TABS.map((tab) => {
+          const active = section === tab.id;
+          const badgeCount = tabCountFor(tab.id);
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSection(tab.id)}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                active
+                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                  : "border-border bg-card text-foreground hover:bg-accent hover:text-accent-foreground",
+              )}
+            >
+              <span>{tab.label}</span>
+              {badgeCount !== null && (
+                <span
+                  className={cn(
+                    "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                    active
+                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      : "bg-background-secondary text-muted-foreground",
+                  )}
+                >
+                  {badgeCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Error State */}
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#A31C1B]/45 bg-[#A31C1B]/10 p-4 text-xs text-foreground dark:bg-[#A31C1B]/20"
+        >
+          <div className="space-y-0.5">
+            <div className="font-semibold text-[#841413] dark:text-red-200">
+              Unable to load payment records
             </div>
-            <div className="mt-1 text-xl font-semibold tabular-nums text-foreground">
-              {card.value}
+            <p className="text-muted-foreground">{error}</p>
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={() => void loadDashboardData()}>
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {/* Loading State */}
+      {loading ? (
+        <div className="rounded-lg border border-border bg-card p-10 shadow-card">
+          <LoadingState label="Loading payment ledger and audit records…" />
+        </div>
+      ) : section === "history" ? (
+        /* Verification History Table */
+        <section className="space-y-4 rounded-lg border border-border bg-card p-4 shadow-card sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
+                Verification Audit History
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Immutable administrator approval and rejection log from{" "}
+                <span className="font-mono">premium-admin-audit</span>.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                type="search"
+                aria-label="Search verification history"
+                placeholder="Search customer, order ID, UTR, admin…"
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                className="h-8 w-64 text-xs"
+              />
             </div>
           </div>
-        ))}
-      </div>
 
-      {/* Sections */}
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Admin payment sections">
-        {SECTION_TABS.map((tab) => (
-          <Button
-            key={tab.id}
-            type="button"
-            size="sm"
-            variant={section === tab.id ? "primary" : "outline"}
-            onClick={() => setSection(tab.id)}
-          >
-            {tab.label}
-          </Button>
-        ))}
-      </div>
+          {filteredAuditEntries.length === 0 ? (
+            <div className="rounded-md border border-dashed border-border bg-background-secondary p-8 text-center text-xs text-muted-foreground">
+              {auditEntries.length === 0
+                ? "No verification audit records recorded yet."
+                : "No audit records match your search query."}
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto rounded-md border border-border">
+                <table
+                  data-testid="admin-audit-table"
+                  className="w-full min-w-[820px] border-collapse text-left text-xs"
+                >
+                  <thead className="border-b border-border bg-background-secondary text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <tr>
+                      <th className="px-3.5 py-2.5">Customer</th>
+                      <th className="px-3.5 py-2.5">Order ID</th>
+                      <th className="px-3.5 py-2.5">UTR</th>
+                      <th className="px-3.5 py-2.5">Action</th>
+                      <th className="px-3.5 py-2.5">Administrator</th>
+                      <th className="px-3.5 py-2.5">Timestamp</th>
+                      <th className="px-3.5 py-2.5">Note / Rejection Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border bg-card">
+                    {paginatedAudit.map((entry) => {
+                      const customer = customerLookup.get(entry.uid);
+                      return (
+                        <tr
+                          key={entry.id}
+                          className="transition-colors hover:bg-background-secondary/70"
+                        >
+                          <td className="px-3.5 py-3 align-top">
+                            <div className="font-medium text-foreground">
+                              {customer?.email || "Account UID"}
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                              {entry.uid}
+                            </div>
+                          </td>
+                          <td className="px-3.5 py-3 align-top font-mono font-medium text-foreground">
+                            {entry.orderId}
+                          </td>
+                          <td className="px-3.5 py-3 align-top font-mono text-foreground">
+                            {entry.utr || "—"}
+                          </td>
+                          <td className="px-3.5 py-3 align-top">
+                            <AdminAuditActionBadge action={entry.action} />
+                          </td>
+                          <td className="px-3.5 py-3 align-top text-foreground">
+                            {entry.adminEmail || entry.adminUid || "Unknown"}
+                          </td>
+                          <td className="px-3.5 py-3 align-top whitespace-nowrap text-muted-foreground">
+                            {formatDateTime(entry.createdAt)}
+                          </td>
+                          <td className="max-w-xs px-3.5 py-3 align-top text-foreground">
+                            {entry.reason ? (
+                              <span className="text-[#841413] dark:text-red-200">
+                                {entry.reason}
+                              </span>
+                            ) : entry.notes ? (
+                              <span>{entry.notes}</span>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
 
-      {error && (
-        <div className="rounded-xl border border-destructive/40 bg-card p-4 text-xs text-destructive">
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="rounded-2xl border border-border bg-card p-8">
-          <LoadingState label="Loading payment verification records…" />
-        </div>
+              {/* Audit Pagination */}
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span>
+                  Showing {(safeAuditPage - 1) * pageSize + 1}–
+                  {Math.min(safeAuditPage * pageSize, filteredAuditEntries.length)} of{" "}
+                  {filteredAuditEntries.length} audit entries
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={safeAuditPage <= 1}
+                    onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <span className="tabular-nums text-foreground">
+                    Page {safeAuditPage} of {auditTotalPages}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={safeAuditPage >= auditTotalPages}
+                    onClick={() => setAuditPage((p) => Math.min(auditTotalPages, p + 1))}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
       ) : (
-        renderSectionContent()
-      )}
+        /* Payment Management Ledger + Overview Activity */
+        <div className="space-y-6">
+          <section className="space-y-4 rounded-lg border border-border bg-card p-4 shadow-card sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">
+                  {section === "pending"
+                    ? "Pending Verification Queue"
+                    : section === "approved"
+                      ? "Approved Premium Payments"
+                      : section === "rejected"
+                        ? "Rejected & Closed Claims"
+                        : "Payment Ledger"}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Select any transaction row to inspect UTR proof, UPI instructions, and execute
+                  verified approval or rejection.
+                </p>
+              </div>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {filteredPayments.length} {filteredPayments.length === 1 ? "order" : "orders"}
+              </span>
+            </div>
 
-      {/* Payment Details Modal */}
-      <Modal
-        open={selectedOrder !== null}
-        onClose={() => setSelectedOrder(null)}
-        size="lg"
-        title={selectedOrder ? `Order ${selectedOrder.orderId}` : "Payment Details"}
-        description={
-          selectedOrder
-            ? `Status: ${selectedOrder.status} · Settlement: ${selectedOrder.settlementStatus ?? "NOT_RECONCILED"}`
-            : undefined
-        }
-        footer={
-          <Button type="button" variant="outline" size="sm" onClick={() => setSelectedOrder(null)}>
-            Close
-          </Button>
-        }
-      >
-        {selectedOrder && (
-          <div className="space-y-4 text-xs">
-            <dl className="grid gap-3 rounded-xl border border-border bg-background-secondary p-4 sm:grid-cols-2">
-              <div>
-                <dt className="text-muted-foreground">Customer UID</dt>
-                <dd className="mt-0.5 font-mono text-foreground">{selectedOrder.uid}</dd>
+            {/* Search, Status Filter, Date Filter */}
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+              <div className="lg:col-span-5">
+                <Input
+                  type="search"
+                  aria-label="Search payments by email, order ID, or UTR"
+                  placeholder="Search email, UID, order ID, or 12-digit UTR…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-9 text-xs"
+                />
               </div>
-              <div>
-                <dt className="text-muted-foreground">Customer Email</dt>
-                <dd className="mt-0.5 text-foreground">
-                  {selectedOrder.userEmail || "Not available"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Amount</dt>
-                <dd className="mt-0.5 font-semibold text-foreground">
-                  {formatPremiumPrice({
-                    ...PREMIUM_PURCHASE_OFFER,
-                    amount: selectedOrder.amountPaise || PREMIUM_PURCHASE_OFFER.amount,
-                  })}{" "}
-                  ({selectedOrder.currency})
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Submitted UTR</dt>
-                <dd className="mt-0.5 font-mono text-foreground">
-                  {selectedOrder.transactionReference || "Not submitted"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">UPI Payee VPA</dt>
-                <dd className="mt-0.5 font-mono text-foreground">
-                  {selectedOrder.paymentInstructions?.payeeVpa || "—"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Submission Timestamp</dt>
-                <dd className="mt-0.5 text-foreground">
-                  {formatDateTime(selectedOrder.utrSubmittedAt)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Order Created</dt>
-                <dd className="mt-0.5 text-foreground">
-                  {formatDateTime(selectedOrder.createdAt)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Reviewed By</dt>
-                <dd className="mt-0.5 text-foreground">
-                  {selectedOrder.reviewedByEmail || selectedOrder.reviewedByUid || "Pending"}
-                </dd>
-              </div>
-            </dl>
 
-            {selectedOrder.rejectionReason && (
-              <div className="rounded-lg border border-destructive/30 bg-background-secondary p-3 text-foreground">
-                <span className="font-semibold text-destructive">Rejection reason: </span>
-                {selectedOrder.rejectionReason}
+              {section === "overview" && (
+                <div className="lg:col-span-3">
+                  <select
+                    aria-label="Filter by payment status"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {STATUS_FILTER_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className={section === "overview" ? "lg:col-span-2" : "lg:col-span-4"}>
+                <select
+                  aria-label="Filter by submission date"
+                  value={datePreset}
+                  onChange={(e) => setDatePreset(e.target.value as DateRangePreset)}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="all">All dates</option>
+                  <option value="today">Today</option>
+                  <option value="7d">Last 7 days</option>
+                  <option value="30d">Last 30 days</option>
+                  <option value="custom">Custom range</option>
+                </select>
+              </div>
+
+              <div className={section === "overview" ? "lg:col-span-2" : "lg:col-span-3"}>
+                <select
+                  aria-label="Rows per page"
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size} per page
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {datePreset === "custom" && (
+              <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-background-secondary p-3 text-xs">
+                <label className="flex items-center gap-2 text-muted-foreground">
+                  <span>From</span>
+                  <Input
+                    type="date"
+                    aria-label="Filter from date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    className="h-8 w-auto text-xs"
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-muted-foreground">
+                  <span>To</span>
+                  <Input
+                    type="date"
+                    aria-label="Filter to date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    className="h-8 w-auto text-xs"
+                  />
+                </label>
               </div>
             )}
 
-            <div className="space-y-1.5">
-              <div className="font-semibold uppercase tracking-wider text-muted-foreground">
-                Order Verification History
+            {hasActiveFilters && (
+              <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span>Filters active — showing {filteredPayments.length} matching records.</span>
+                <button
+                  type="button"
+                  onClick={clearPaymentFilters}
+                  className="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+                >
+                  Clear filters
+                </button>
               </div>
-              {selectedOrder.verificationHistory && selectedOrder.verificationHistory.length > 0 ? (
-                <ul className="space-y-1.5 rounded-xl border border-border bg-background-secondary p-3">
-                  {selectedOrder.verificationHistory.map((entry, idx) => (
-                    <li key={idx} className="flex flex-wrap gap-x-2 text-muted-foreground">
-                      <span className="font-semibold text-foreground">{entry.action}</span>
-                      {entry.utr && <span className="font-mono">UTR {entry.utr}</span>}
-                      {entry.actorEmail && <span>by {entry.actorEmail}</span>}
-                      {!entry.actorEmail && entry.actorUid && (
-                        <span className="font-mono">by {entry.actorUid}</span>
-                      )}
-                      {entry.reason && <span>({entry.reason})</span>}
-                      {entry.notes && <span>[{entry.notes}]</span>}
-                      <span>· {formatDateTime(entry.timestamp)}</span>
-                    </li>
-                  ))}
-                </ul>
+            )}
+
+            {/* Empty vs Table */}
+            {filteredPayments.length === 0 ? (
+              <div className="rounded-md border border-dashed border-border bg-background-secondary p-10 text-center text-xs">
+                <p className="font-medium text-foreground">
+                  {sectionBasePayments.length === 0
+                    ? "No payment records in this view yet."
+                    : "No transactions match the current search or filter criteria."}
+                </p>
+                {hasActiveFilters && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={clearPaymentFilters}
+                    className="mt-3"
+                  >
+                    Reset filters
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto rounded-md border border-border">
+                  <table
+                    data-testid="admin-payments-table"
+                    className="w-full min-w-[860px] border-collapse text-left text-xs"
+                  >
+                    <thead className="border-b border-border bg-background-secondary text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <tr>
+                        <th className="px-3.5 py-2.5">Customer</th>
+                        <th className="px-3.5 py-2.5">Order ID</th>
+                        <th className="px-3.5 py-2.5">UTR</th>
+                        <th className="px-3.5 py-2.5 text-right">Amount</th>
+                        <th className="px-3.5 py-2.5">Submitted Date</th>
+                        <th className="px-3.5 py-2.5">Payment Status</th>
+                        <th className="px-3.5 py-2.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border bg-card">
+                      {paginatedPayments.map((item) => {
+                        const key = orderKey(item);
+                        const reviewable = isPaymentReviewable(item.status);
+                        return (
+                          <tr
+                            key={key}
+                            data-testid={`admin-payment-row-${item.orderId ?? key}`}
+                            onClick={() => handleOpenDetail(item)}
+                            className={cn(
+                              "cursor-pointer transition-colors hover:bg-background-secondary/80",
+                              reviewable &&
+                                "bg-amber-50/40 shadow-[inset_3px_0_0_0_rgb(217,119,6)] dark:bg-amber-950/15 dark:shadow-[inset_3px_0_0_0_rgb(251,191,36)]",
+                            )}
+                          >
+                            <td className="px-3.5 py-3 align-middle">
+                              <div className="max-w-[220px] truncate font-medium text-foreground">
+                                {item.userEmail || item.userDisplayName || "MAX Customer"}
+                              </div>
+                              <div className="mt-0.5 max-w-[220px] truncate font-mono text-[11px] text-muted-foreground">
+                                {item.uid}
+                              </div>
+                            </td>
+                            <td className="px-3.5 py-3 align-middle font-mono font-medium text-foreground">
+                              {item.orderId || "—"}
+                            </td>
+                            <td className="px-3.5 py-3 align-middle">
+                              {item.transactionReference ? (
+                                <span className="rounded border border-border bg-background-secondary px-2 py-0.5 font-mono font-semibold text-foreground">
+                                  {item.transactionReference}
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-muted-foreground">
+                                  Not submitted
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3.5 py-3 align-middle text-right font-semibold tabular-nums text-foreground">
+                              {formatInrAmount(item.amountPaise)}
+                              <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                                {item.currency}
+                              </span>
+                            </td>
+                            <td className="px-3.5 py-3 align-middle whitespace-nowrap text-muted-foreground">
+                              {formatDateTime(getOrderTimestampIso(item))}
+                            </td>
+                            <td className="px-3.5 py-3 align-middle">
+                              <AdminPaymentStatusBadge status={item.status} />
+                            </td>
+                            <td
+                              className="px-3.5 py-3 align-middle text-right"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={reviewable ? "primary" : "outline"}
+                                onClick={() => handleOpenDetail(item)}
+                                className="h-7 px-2.5 text-[11px]"
+                              >
+                                {reviewable ? "Verify UTR" : "Inspect"}
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Pagination */}
+                <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+                  <span>
+                    Showing {(safePage - 1) * pageSize + 1}–
+                    {Math.min(safePage * pageSize, filteredPayments.length)} of{" "}
+                    {filteredPayments.length} transactions
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <span className="tabular-nums text-foreground">
+                      Page {safePage} of {totalPages}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
+
+          {/* Compact Recent Verification Activity on Overview */}
+          {section === "overview" && (
+            <section className="space-y-3 rounded-lg border border-border bg-card p-4 shadow-card sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    Recent Verification Activity
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Latest approvals and rejections committed to the audit log.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setSection("history")}
+                >
+                  Open Verification History →
+                </Button>
+              </div>
+
+              {auditEntries.length === 0 ? (
+                <div className="rounded-md border border-dashed border-border bg-background-secondary p-6 text-center text-xs text-muted-foreground">
+                  No verification audit records recorded yet.
+                </div>
               ) : (
-                <p className="text-muted-foreground">No verification history recorded.</p>
+                <div className="divide-y divide-border rounded-md border border-border">
+                  {auditEntries.slice(0, 5).map((entry) => {
+                    const customer = customerLookup.get(entry.uid);
+                    return (
+                      <div
+                        key={entry.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <AdminAuditActionBadge action={entry.action} />
+                          <span className="font-mono font-medium text-foreground">
+                            {entry.orderId}
+                          </span>
+                          {entry.utr && (
+                            <span className="font-mono text-muted-foreground">
+                              UTR {entry.utr}
+                            </span>
+                          )}
+                          <span className="text-muted-foreground">
+                            for {customer?.email || entry.uid}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-muted-foreground">
+                          {entry.adminEmail || entry.adminUid || "Admin"} ·{" "}
+                          {formatDateTime(entry.createdAt)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
-            </div>
-          </div>
-        )}
-      </Modal>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* Payment Verification Detail Modal */}
+      <AdminPaymentDetailModal
+        order={selectedOrder}
+        busy={selectedOrder !== null && busyOrderKey === orderKey(selectedOrder)}
+        feedback={modalFeedback}
+        onClose={() => {
+          setSelectedOrder(null);
+          setModalFeedback(null);
+        }}
+        onApprove={handleApproveOrder}
+        onReject={handleRejectOrder}
+      />
     </div>
   );
 }
