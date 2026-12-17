@@ -5,6 +5,7 @@ import { Button, Container, LoadingState } from "@max/ui";
 
 import { useRouter } from "@/app/use-router";
 import { ProtectedRoute, useAuth } from "@/authentication";
+import { AdminPaymentsPage, PremiumGate, PremiumPage, checkAdminAccess, usePremium } from "@/premium";
 import { AiCoachView } from "@/workspace/ai-coach/components/AiCoachView";
 import { useAiCoach } from "@/workspace/ai-coach/hooks/useAiCoach";
 import { AnalyticsView } from "@/workspace/analytics/components/AnalyticsView";
@@ -16,7 +17,11 @@ import { PullCord } from "@/workspace/components/PullCord";
 import { WorkspaceDashboard } from "@/workspace/components/WorkspaceDashboard";
 import { WorkspaceManagerModal } from "@/workspace/components/WorkspaceManagerModal";
 import { WorkspaceNameEditor } from "@/workspace/components/WorkspaceNameEditor";
-import { WorkspaceSidebar } from "@/workspace/components/WorkspaceSidebar";
+import {
+  ADMIN_REVIEW_NAV_ID,
+  PREMIUM_NAV_ID,
+  WorkspaceSidebar,
+} from "@/workspace/components/WorkspaceSidebar";
 import { WorkspaceThemeProvider } from "@/workspace/context/WorkspaceThemeProvider";
 import { getCustomModuleDefinition } from "@/workspace/data/custom-module-catalog";
 import { getWorkspaceModule } from "@/workspace/data/modules";
@@ -48,6 +53,7 @@ import type { DashboardWidgetId } from "@/workspace/types/workspace.types";
 function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
   const { user, profile, logout } = useAuth();
   const { navigate } = useRouter();
+  const { isPremium } = usePremium();
   const { activeThemeConfig, cssVars, density, themeId } = useWorkspaceTheme();
 
   const uid = user?.uid ?? null;
@@ -61,6 +67,21 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
     () => activeWorkspace.kind === "custom" && !activeWorkspace.setupCompleted,
   );
   const [managerOpen, setManagerOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!uid) {
+      setIsAdmin(false);
+      return;
+    }
+    void checkAdminAccess().then((allowed) => {
+      if (active) setIsAdmin(allowed);
+    });
+    return () => {
+      active = false;
+    };
+  }, [uid]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -79,6 +100,8 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
     if (
       activeWorkspace.kind === "custom" &&
       activeModule !== "dashboard" &&
+      activeModule !== PREMIUM_NAV_ID &&
+      activeModule !== ADMIN_REVIEW_NAV_ID &&
       !activeWorkspace.enabledModules.includes(activeModule)
     ) {
       setActiveModule("dashboard");
@@ -106,21 +129,26 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
 
   const displayName = profile?.displayName || user?.displayName || "MAX Member";
   const specializedMeta = getCustomModuleDefinition(activeModule);
-  const activeLabel = specializedMeta
-    ? specializedMeta.label
-    : activeModule.startsWith("custom-")
-      ? activeModule.replace(/^custom-/, "").replace(/-/g, " ")
-      : getWorkspaceModule(
-          activeModule as
-            | "dashboard"
-            | "tasks"
-            | "goals"
-            | "habits"
-            | "focus"
-            | "calendar"
-            | "analytics"
-            | "ai-coach",
-        ).label;
+  const activeLabel =
+    activeModule === PREMIUM_NAV_ID
+      ? "Premium"
+      : activeModule === ADMIN_REVIEW_NAV_ID
+        ? "Payment Verification"
+        : specializedMeta
+        ? specializedMeta.label
+        : activeModule.startsWith("custom-")
+          ? activeModule.replace(/^custom-/, "").replace(/-/g, " ")
+          : getWorkspaceModule(
+              activeModule as
+                | "dashboard"
+                | "tasks"
+                | "goals"
+                | "habits"
+                | "focus"
+                | "calendar"
+                | "analytics"
+                | "ai-coach",
+            ).label;
 
   const taskState = useTasks(uid);
   const goalState = useGoals(uid, taskState.tasks);
@@ -262,6 +290,8 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
         onOpenWorkspaceManager={() => setManagerOpen(true)}
         userName={displayName}
         userEmail={user?.email ?? null}
+        isPremium={isPremium}
+        isAdmin={isAdmin}
         onLogout={handleLogout}
         isLoggingOut={signingOut}
         mobileOpen={mobileMenuOpen}
@@ -423,10 +453,22 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
                 onBackToDashboard={() => setActiveModule("dashboard")}
               />
             ) : activeModule === "ai-coach" ? (
-              <AiCoachView
-                coachState={coachState}
-                onBackToDashboard={() => setActiveModule("dashboard")}
-              />
+              <PremiumGate
+                featureLabel="AI productivity coach"
+                onUpgrade={() => {
+                  setActiveCustomPageId(null);
+                  setActiveModule(PREMIUM_NAV_ID);
+                }}
+              >
+                <AiCoachView
+                  coachState={coachState}
+                  onBackToDashboard={() => setActiveModule("dashboard")}
+                />
+              </PremiumGate>
+            ) : activeModule === PREMIUM_NAV_ID ? (
+              <PremiumPage onBackToDashboard={() => setActiveModule("dashboard")} />
+            ) : activeModule === ADMIN_REVIEW_NAV_ID && isAdmin ? (
+              <AdminPaymentsPage onBackToDashboard={() => setActiveModule("dashboard")} />
             ) : (
               renderSpecializedModuleView()
             )}

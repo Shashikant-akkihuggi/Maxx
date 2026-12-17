@@ -145,3 +145,84 @@ export type FocusMode = "focus" | "short_break" | "long_break";
 export type FocusSessionStatus = "running" | "paused" | "completed" | "cancelled";
 
 export type CalendarViewMode = "month" | "week" | "day";
+
+/**
+ * Premium entitlement — a **user-level** capability tied to the Firebase UID,
+ * never to a workspace. Canonical record: `users/{uid}/subscription/current`.
+ * See ARCHITECTURE.md §11.
+ */
+export type SubscriptionPlan = "free" | "premium";
+
+export type SubscriptionStatus = "pending" | "active" | "expired" | "refunded" | "revoked";
+
+export type SubscriptionPurchaseType = "one_time";
+
+export type SubscriptionProvider = "youpi_pg";
+
+/**
+ * One-time Premium amount, expressed in the currency's **minor unit** (paise).
+ * `10000` paise = ₹100. The backend payment amount stays in paise; only the
+ * presentation layer converts to major units (rupees) before formatting.
+ */
+export const PREMIUM_PRICE_AMOUNT = 10000;
+export const PREMIUM_PRICE_CURRENCY = "INR";
+export const PREMIUM_PROVIDER: SubscriptionProvider = "youpi_pg";
+export const PREMIUM_PURCHASE_TYPE: SubscriptionPurchaseType = "one_time";
+
+/** Minor units per major unit for the Premium currency (100 paise = ₹1). */
+export const PREMIUM_CURRENCY_MINOR_UNITS = 100;
+
+/** Convert a Premium amount from minor units (paise) to major units (rupees). */
+export function paiseToRupees(amountInPaise: number): number {
+  return amountInPaise / PREMIUM_CURRENCY_MINOR_UNITS;
+}
+
+/** True when `amountInPaise` is a valid positive whole number of paise. */
+export function isValidPremiumAmount(amountInPaise: number): boolean {
+  return Number.isInteger(amountInPaise) && amountInPaise > 0;
+}
+
+/** Throw when a Premium amount is not a positive whole number of paise. */
+export function assertValidPremiumAmount(amountInPaise: number): void {
+  if (!isValidPremiumAmount(amountInPaise)) {
+    throw new RangeError(
+      `Invalid Premium amount (expected a positive whole number of paise): ${amountInPaise}`,
+    );
+  }
+}
+
+/**
+ * Canonical, workspace-independent Premium entitlement for an authenticated user.
+ * Mirrored by Pydantic models in `backend` (see ARCHITECTURE.md §4).
+ */
+export interface UserSubscription {
+  plan: SubscriptionPlan;
+  status: SubscriptionStatus;
+  purchaseType: SubscriptionPurchaseType;
+  amount: number;
+  currency: string;
+  provider: SubscriptionProvider;
+  orderId: string | null;
+  transactionReference: string | null;
+  activatedAt: string | null;
+  updatedAt: string | null;
+}
+
+/** Baseline entitlement used when a user has never purchased Premium. */
+export const FREE_SUBSCRIPTION: UserSubscription = {
+  plan: "free",
+  status: "expired",
+  purchaseType: PREMIUM_PURCHASE_TYPE,
+  amount: PREMIUM_PRICE_AMOUNT,
+  currency: PREMIUM_PRICE_CURRENCY,
+  provider: PREMIUM_PROVIDER,
+  orderId: null,
+  transactionReference: null,
+  activatedAt: null,
+  updatedAt: null,
+};
+
+/** True only for a paid entitlement that is currently active. */
+export function isPremiumActive(subscription: UserSubscription | null | undefined): boolean {
+  return subscription?.plan === "premium" && subscription?.status === "active";
+}

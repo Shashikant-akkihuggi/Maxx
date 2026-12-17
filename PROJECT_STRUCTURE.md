@@ -14,6 +14,8 @@ Maxx/
 │   │   ├── app/                      # Shell: entrypoint, providers, global styles
 │   │   ├── landing-page/             # Landing module (components · services · types)
 │   │   ├── authentication/           # Sign-up / log-in module (components · services · types)
+│   │   ├── workspace/                # Workspace shell, dashboards, modules (components · services · types)
+│   │   ├── premium/                  # App-wide Premium entitlement (context · components · services · types)
 │   │   └── lib/                      # Website-only utilities
 │   │
 │   └── desktop/                      # Tauri 2 desktop application (@max/desktop)
@@ -94,6 +96,8 @@ Maxx/
 | `frontend/website` | Public website: landing page, sign-up/log-in, funnel into the desktop app | Thin; Auth + Firebase SDK only |
 | `frontend/website/landing-page` | The interactive landing experience | Own `components/`, `services/`, `types/` |
 | `frontend/website/authentication` | Sign-up / log-in entry | Own `components/`, `services/`, `types/` |
+| `frontend/website/workspace` | Workspace shell: dashboards, sidebar, per-module views | Shared by every workspace type |
+| `frontend/website/premium` | App-wide Premium entitlement UI + read-only Firestore client | Keyed to Firebase UID, never a workspace |
 | `frontend/desktop` | The MAX product — Tauri shell plus React UI | UI (`src`) split from native core (`src-tauri`) |
 | `frontend/desktop/src` | Renderer: features, components, stores, services | Never touches DB/FS directly |
 | `frontend/desktop/src-tauri` | Native core: IPC, SQLite, sync, AI bridge | The only place with DB/FS access |

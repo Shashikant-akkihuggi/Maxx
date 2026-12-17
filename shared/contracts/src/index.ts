@@ -1,4 +1,4 @@
-import type { Workspace } from "@max/types";
+import type { UserSubscription, Workspace } from "@max/types";
 
 /**
  * Contracts that define the boundaries between frontend, backend and AI engine.
@@ -340,4 +340,137 @@ export interface HealthStatus {
 export interface ApiError {
   code: string;
   message: string;
+}
+
+/**
+ * Backend-verified Premium entitlement read model (frontend <-> backend).
+ *
+ * The backend derives the user id from the verified Firebase token and returns
+ * the canonical `users/{uid}/subscription/current` entitlement. Payment
+ * activation itself is NOT exposed here — real payment verification is pending
+ * the separate YouPI-PG compatibility/security audit (ARCHITECTURE.md §11).
+ */
+export interface PremiumEntitlementResponse {
+  subscription: UserSubscription;
+}
+
+/**
+ * MAX Premium payment lifecycle. Mirrors
+ * `backend/services/premium_payment_service.py`. Only verified settlement
+ * (`RECONCILED`, via admin manual approval or bank-statement import) activates
+ * Premium; user-submitted UTR claims stay in `PENDING_ADMIN_VERIFICATION`.
+ */
+export type PremiumPaymentStatus =
+  | "INITIATED"
+  | "ACTIVE"
+  | "PENDING_ADMIN_VERIFICATION"
+  | "OBSERVED_SUCCESS"
+  | "MANUAL_REVIEW"
+  | "RECONCILED"
+  | "FAILED"
+  | "EXPIRED"
+  | "CANCELLED";
+
+/** UPI payment instructions returned by YouPI-PG for manual verification checkout. */
+export interface PremiumPaymentInstructions {
+  payeeVpa: string;
+  payeeName: string;
+  upiUri: string | null;
+  qrSvg: string | null;
+  amount: string;
+  currency: string;
+}
+
+/** Auditable lifecycle transition entry on a payment order. */
+export interface VerificationHistoryEntry {
+  action: string;
+  actorUid: string | null;
+  actorEmail?: string | null;
+  utr?: string | null;
+  reason?: string | null;
+  notes?: string | null;
+  timestamp: string | null;
+}
+
+/** Safe, server-controlled payment record returned to the owning user. */
+export interface PremiumPaymentRecord {
+  orderId: string | null;
+  paymentId: string | null;
+  status: PremiumPaymentStatus;
+  amountPaise: number;
+  currency: string;
+  provider: string;
+  observedStatus: string | null;
+  settlementStatus: string | null;
+  paymentMethod: string | null;
+  transactionReference: string | null;
+  utrSubmittedAt?: string | null;
+  rejectionReason?: string | null;
+  reviewedAt?: string | null;
+  paymentInstructions?: PremiumPaymentInstructions | null;
+  verificationHistory?: VerificationHistoryEntry[];
+  createdAt: string | null;
+  updatedAt: string | null;
+  lastWebhookAt: string | null;
+}
+
+/** Response of `POST /premium/payments/orders` (checkout initiation). */
+export interface PremiumPaymentOrderResponse {
+  orderId: string;
+  paymentId: string | null;
+  status: PremiumPaymentStatus;
+  amountPaise: number;
+  currency: string;
+  provider: string;
+  checkoutUrl: string | null;
+  paymentInstructions?: PremiumPaymentInstructions | null;
+  transactionReference?: string | null;
+  utrSubmittedAt?: string | null;
+  createdAt: string | null;
+  message: string;
+}
+
+/** Request payload of `POST /premium/payments/orders/{orderId}/utr`. */
+export interface SubmitPaymentUtrRequest {
+  utr: string;
+}
+
+/** Response of `POST /premium/payments/orders/{orderId}/utr`. */
+export interface SubmitPaymentUtrResponse {
+  payment: PremiumPaymentRecord;
+}
+
+/** Response of `GET /premium/admin/access`. */
+export interface AdminAccessResponse {
+  isAdmin: boolean;
+}
+
+/** Administrator payment review item enriched with account metadata. */
+export interface AdminPaymentReviewItem extends PremiumPaymentRecord {
+  uid: string;
+  userEmail: string | null;
+  userDisplayName: string | null;
+  reviewedByUid: string | null;
+  reviewedByEmail: string | null;
+}
+
+/** Response of `GET /premium/admin/payments`. */
+export interface AdminPaymentListResponse {
+  payments: AdminPaymentReviewItem[];
+}
+
+/** Response of `POST /premium/admin/payments/{uid}/{orderId}/approve|reject`. */
+export interface AdminPaymentDecisionResponse {
+  payment: AdminPaymentReviewItem;
+  subscription?: UserSubscription | null;
+}
+
+/** Response of `GET /premium/payments/{orderId}`. */
+export interface PremiumPaymentStatusResponse {
+  payment: PremiumPaymentRecord;
+}
+
+/** Response of `GET /premium/payments`. */
+export interface PremiumPaymentListResponse {
+  payments: PremiumPaymentRecord[];
 }

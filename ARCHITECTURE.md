@@ -270,3 +270,91 @@ Six agents own the codebase. **Contracts and ownership are defined before parall
 | **9 — Hardening & Release** | Packaging, signing, performance, security review | Signed installers + release checklist |
 
 Each phase requires **explicit approval** before it starts.
+
+---
+
+## 11. Global Premium Entitlement
+
+Premium is an **application-wide user entitlement**, never a workspace feature. It is keyed to the
+authenticated Firebase **UID**, so it survives switching, creating, duplicating, archiving or
+restoring a workspace, selecting a different profile, and signing in on another authenticated
+device. No workspace operation creates, resets or removes it. Every workspace type — pre-built,
+Student, Professional, Developer, Entrepreneur, Personal Life, Blank and custom — shares this one
+entitlement.
+
+### 11.1 Data model
+
+```
+users/{uid}/subscription/current            # canonical entitlement (read-only to the client)
+users/{uid}/premium-payments/{orderId}      # payment record / state machine (server-only)
+users/{uid}/premium-activations/{orderId}   # activation audit trail (server-only)
+premium-settlements/{claimId}               # cross-account UTR uniqueness claim (server-only)
+```
+
+| Field | Type | Value |
+| --- | --- | --- |
+| `plan` | `free` \| `premium` | |
+| `status` | `pending` \| `active` \| `expired` \| `refunded` \| `revoked` | |
+| `purchaseType` | `one_time` | |
+| `amount` | `10000` | minor units (paise) — 10000 paise = ₹100 |
+| `currency` | `INR` | |
+| `provider` | `youpi_pg` | |
+| `orderId` | string \| null | |
+| `transactionReference` | string \| null | |
+| `activatedAt` | timestamp \| null | |
+| `updatedAt` | timestamp \| null | |
+
+Canonical shapes live in `shared/types` + `shared/contracts`, mirrored by Pydantic models in
+`backend/services/premium_service.py`. `shared/contracts` wins on any mismatch (D8).
+
+### 11.2 Trust boundary
+
+- **Client is read-only.** `frontend/website/premium/services/premium.service.ts` subscribes to
+  `users/{uid}/subscription/current` with `onSnapshot`; `PremiumProvider` exposes it app-wide (mounted
+  in `app/App.tsx`, outside all workspace state) via `usePremium()`.
+- **Premium activates only on verified settlement.** `backend/services/premium_service.py`
+  performs one idempotent Firestore transaction that writes the entitlement, a cross-account
+  uniqueness claim and an audit record atomically. It is invoked from exactly one place —
+  `backend/services/premium_payment_service.py::stage_b_activation_hook` — and only on a genuine
+  transition into `RECONCILED`, which YouPI-PG emits solely after an admin imports a matching
+  bank-statement line. A generic `SUCCESS`/`OBSERVED_SUCCESS` webhook never activates Premium.
+- **One payment cannot activate two accounts.** The activation transaction claims the bank
+  settlement reference (UTR) in the global `premium-settlements` collection; a second account (or a
+  second order) presenting the same reference is refused (`duplicate_settlement`) and held for
+  manual review.
+- **The UID is never taken from the request body.** `backend/api/routers/premium.py` derives it from
+  the verified Firebase ID token (`require_firebase_user`); a body `uid` is ignored.
+- **The manual activation endpoint is operator-gated.** `POST /premium/activate` is a manual escape
+  hatch that returns `503` until the operator provisions `MAX_PREMIUM_ACTIVATION_KEY`, then requires
+  the matching `X-MAX-Activation-Key` header (`403` otherwise). Automatic settlement activation does
+  not depend on it.
+
+### 11.3 UI entry points (available in every workspace type)
+
+- Shared sidebar: a `Premium` entry (`PREMIUM_NAV_ID` in `workspace/components/WorkspaceSidebar.tsx`)
+  plus a plan badge in the footer.
+- One centralized purchase page: `premium/pages/PremiumPage.tsx` — never duplicated per dashboard.
+- Feature gate: `premium/components/PremiumGate.tsx` wraps premium-only modules; currently the
+  **AI Coach** is the sole gated feature, all other modules stay free.
+- The centralized YouPI-PG purchase service is `premium/services/premium-payment.service.ts`; it
+  initiates checkout only through the trusted backend, never chooses the amount, and never activates
+  Premium (the entitlement arrives via the Firestore subscription listener after settlement).
+
+### 11.4 Security rules
+
+`infrastructure/firebase/firestore.rules`:
+- `users/{uid}/subscription/{docId}` — `get` for the owner only; **no** client create/update/delete.
+- `users/{uid}/premium-payments/{paymentId}` — no client read or write.
+- `users/{uid}/premium-activations/{activationId}` — no client read or write.
+- `premium-settlements/{settlementId}` — no client read or write.
+
+The Firebase Admin SDK (backend) bypasses these rules and is the only writer of entitlement or
+payment verification fields.
+
+### 11.5 Deployment requirements
+
+- `firebase-admin` installed in the backend runtime (used lazily by the trusted storage layer).
+- `FIREBASE_SERVICE_ACCOUNT_JSON` provisioned on the server (Admin credentials).
+- `MAX_PREMIUM_ACTIVATION_KEY` set only when the operator intentionally enables the *manual*
+  `POST /premium/activate` escape hatch (automatic settlement activation does not need it).
+- Firestore rules deployed manually — **never** auto-deploy from client scripts.

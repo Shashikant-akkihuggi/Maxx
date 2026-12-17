@@ -5,6 +5,7 @@ import {
   VerifyEmailPage,
 } from "@/authentication";
 import { LandingPage } from "@/landing-page";
+import { PremiumProvider } from "@/premium";
 import { WorkspaceOnboardingPage, WorkspacePage } from "@/workspace";
 
 import { RouterProvider } from "./router";
@@ -36,7 +37,9 @@ export function App() {
   return (
     <RouterProvider>
       <AuthProvider>
-        <AppRoutes />
+        <PremiumProvider>
+          <AppRoutes />
+        </PremiumProvider>
       </AuthProvider>
     </RouterProvider>
   );

@@ -1,5 +1,6 @@
 import { Button, Logo, SidebarNav, cn, type NavItem } from "@max/ui";
 
+import { PremiumBadge } from "@/premium";
 import { WorkspaceModuleIcon } from "@/workspace/components/WorkspaceModuleIcon";
 import { getCustomModuleDefinition } from "@/workspace/data/custom-module-catalog";
 import { WORKSPACE_MODULES } from "@/workspace/data/modules";
@@ -9,6 +10,29 @@ import type {
 } from "@/workspace/types/workspace.types";
 
 const CORE_MODULE_ID_SET = new Set<string>(WORKSPACE_MODULES.map((m) => m.id));
+
+/** Reserved nav id for the centralized Premium page (shared by every workspace). */
+export const PREMIUM_NAV_ID = "premium";
+
+/** Reserved nav id for administrator payment review (only visible to verified admins). */
+export const ADMIN_REVIEW_NAV_ID = "admin-payments";
+
+function AdminReviewNavIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-4z" />
+      <path d="M9 12l2 2 4-4" />
+    </svg>
+  );
+}
+
+function PremiumNavIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3l2.6 5.6L20.5 9l-4.2 4.1 1 5.9L12 16.3 6.7 19l1-5.9L3.5 9l5.9-.4z" />
+    </svg>
+  );
+}
 
 export interface WorkspaceSidebarProps {
   activeModule: string;
@@ -24,6 +48,10 @@ export interface WorkspaceSidebarProps {
   onOpenWorkspaceManager?: () => void;
   userName: string;
   userEmail: string | null;
+  /** Whether the signed-in user holds an active Premium entitlement. */
+  isPremium?: boolean;
+  /** Whether the signed-in user is verified as a backend payment administrator. */
+  isAdmin?: boolean;
   onLogout: () => void;
   isLoggingOut: boolean;
   mobileOpen: boolean;
@@ -45,6 +73,8 @@ export function WorkspaceSidebar({
   onOpenWorkspaceManager,
   userName,
   userEmail,
+  isPremium = false,
+  isAdmin = false,
   onLogout,
   isLoggingOut,
   mobileOpen,
@@ -90,6 +120,22 @@ export function WorkspaceSidebar({
       group: showGroups ? "Pages" : undefined,
       icon: <WorkspaceModuleIcon moduleId="dashboard" />,
     })),
+    {
+      id: PREMIUM_NAV_ID,
+      label: "Premium",
+      group: showGroups ? "Account" : undefined,
+      icon: <PremiumNavIcon />,
+    },
+    ...(isAdmin
+      ? [
+          {
+            id: ADMIN_REVIEW_NAV_ID,
+            label: "Admin Review",
+            group: showGroups ? "Account" : undefined,
+            icon: <AdminReviewNavIcon />,
+          },
+        ]
+      : []),
   ];
 
   const activeNavId = activeCustomPageId ? `page:${activeCustomPageId}` : activeModule;
@@ -138,6 +184,15 @@ export function WorkspaceSidebar({
           {userEmail && (
             <div className="truncate text-[11px] text-muted-foreground">{userEmail}</div>
           )}
+          <div className="mt-1">
+            {isPremium ? (
+              <PremiumBadge />
+            ) : (
+              <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground/75">
+                Free plan
+              </span>
+            )}
+          </div>
         </div>
       </div>
 

@@ -11,6 +11,10 @@ rules_version = '2';
 // - Narrowly scoped access for `users/{userId}/habit-completions/{completionId}` completions.
 // - Narrowly scoped access for `users/{userId}/focus-sessions/{sessionId}` sessions.
 // - Narrowly scoped access for `users/{userId}/calendar-events/{eventId}` events.
+// - Read-only access for `users/{userId}/subscription/current` (Premium entitlement).
+//   Clients can NEVER write subscription, payment, activation-audit or
+//   settlement-claim fields — activation is exclusive to trusted backend logic
+//   (Firebase Admin SDK bypasses these rules). See ARCHITECTURE.md §11.
 // - Manual deployment required (do not auto-deploy from client scripts).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -702,6 +706,47 @@ service cloud.firestore {
         allow update: if isOwner(userId) && isValidCalendarEventUpdate();
         allow delete: if isOwner(userId);
       }
+
+      // Premium entitlement — read-only for the owning user.
+      // No client create/update/delete: `plan`, `status`, payment verification
+      // fields and audit records are written exclusively by the backend.
+      match /subscription/{docId} {
+        allow get: if isOwner(userId);
+        allow list: if false;
+        allow create, update, delete: if false;
+      }
+
+      // Payment record — server-only; not readable or writable by clients.
+      match /premium-payments/{paymentId} {
+        allow read, write: if false;
+      }
+
+      // Activation audit trail — server-only; not readable or writable by clients.
+      match /premium-activations/{activationId} {
+        allow read, write: if false;
+      }
+    }
+
+    // Cross-account settlement-reference (bank UTR) claims — server-only. These
+    // guarantee one real payment can activate at most one account.
+    match /premium-settlements/{settlementId} {
+      allow read, write: if false;
+    }
+
+    // Active manual-UPI UTR reservations — server-only; prevents duplicate UTR
+    // submission within or across accounts before admin settlement.
+    match /premium-utr-claims/{claimId} {
+      allow read, write: if false;
+    }
+
+    // Server-only admin review audit trail and admin role assignments.
+    // Clients can never grant themselves admin permissions or forge audit entries.
+    match /premium-admin-audit/{auditId} {
+      allow read, write: if false;
+    }
+
+    match /admins/{adminUid} {
+      allow read, write: if false;
     }
 
     // Deny all other reads and writes by default.
