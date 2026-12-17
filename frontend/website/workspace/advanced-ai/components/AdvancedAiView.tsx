@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { Button, Input, LoadingState, Spinner, cn } from "@max/ui";
+import { Button, Input, cn } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { PremiumBadge } from "@/premium/components/PremiumBadge";
 import type { UseAdvancedAiResult } from "@/workspace/advanced-ai/hooks/useAdvancedAi";
 import { MarkdownText } from "@/workspace/ai-coach/components/MarkdownText";
@@ -201,10 +202,7 @@ export function AdvancedAiView({
             data-testid="advanced-ai-submit"
           >
             {loading ? (
-              <>
-                <Spinner size="sm" />
-                <span>Analyzing…</span>
-              </>
+              <SpeederLoader variant="inline" showLabel label="Analyzing…" />
             ) : (
               "Analyze"
             )}
@@ -232,7 +230,10 @@ export function AdvancedAiView({
 
       {loading && !report ? (
         <div className="rounded-xl border border-border bg-card p-10">
-          <LoadingState label="Analyzing workspaces, historical trends, and strategy outcomes…" />
+          <SpeederLoader
+            variant="section"
+            label="Analyzing workspaces, historical trends, and strategy outcomes…"
+          />
         </div>
       ) : report ? (
         <>

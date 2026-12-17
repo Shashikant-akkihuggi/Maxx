@@ -5,8 +5,9 @@ import type {
   AdminPaymentReviewItem,
   AdminPaymentSummaryCounts,
 } from "@max/contracts";
-import { Button, Input, LoadingState, cn } from "@max/ui";
+import { Button, Input, cn } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { AdminPaymentDetailModal } from "@/premium/components/AdminPaymentDetailModal";
 import {
   AdminAuditActionBadge,
@@ -427,7 +428,11 @@ export function AdminPaymentsPage({ adminEmail }: AdminPaymentsPageProps) {
             disabled={loading}
             onClick={() => void loadDashboardData()}
           >
-            {loading ? "Refreshing…" : "Refresh ledger"}
+            {loading ? (
+              <SpeederLoader variant="inline" showLabel label="Refreshing…" />
+            ) : (
+              "Refresh ledger"
+            )}
           </Button>
         </div>
       </div>
@@ -628,7 +633,7 @@ export function AdminPaymentsPage({ adminEmail }: AdminPaymentsPageProps) {
       {/* Loading State */}
       {loading ? (
         <div className="rounded-lg border border-border bg-card p-10 shadow-card">
-          <LoadingState label="Loading payment ledger and audit records…" />
+          <SpeederLoader variant="section" label="Loading payment ledger and audit records…" />
         </div>
       ) : section === "history" ? (
         /* Verification History Table */

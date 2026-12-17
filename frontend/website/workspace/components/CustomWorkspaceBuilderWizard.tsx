@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 
 import type { WorkspaceProfileType, WorkspaceSetupMode } from "@max/types";
-import { Button, Spinner, cn } from "@max/ui";
+import { Button, cn } from "@max/ui";
+
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 
 import { CustomWorkspaceSetup } from "@/workspace/components/CustomWorkspaceSetup";
 import { WORKSPACE_PROFILE_OPTIONS, getWorkspaceProfileOption } from "@/workspace/data/profiles";
@@ -273,10 +275,12 @@ export function CustomWorkspaceBuilderWizard({
                 className="flex-1 rounded-full bg-[#A31C1B] text-[#F5F3EF] hover:bg-[#b82221]"
               >
                 {submitting ? (
-                  <>
-                    <Spinner size="sm" className="text-[#F5F3EF]" />
-                    <span>Creating workspace…</span>
-                  </>
+                  <SpeederLoader
+                    variant="inline"
+                    showLabel
+                    label="Creating workspace…"
+                    className="text-[#F5F3EF]"
+                  />
                 ) : (
                   "Create My Workspace"
                 )}

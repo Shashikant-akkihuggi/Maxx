@@ -1,4 +1,6 @@
-import { Button, Spinner, cn } from "@max/ui";
+import { Button, cn } from "@max/ui";
+
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 
 export interface GoogleSignInButtonProps {
   onClick: () => void;
@@ -28,7 +30,7 @@ export function GoogleSignInButton({
       )}
     >
       {loading ? (
-        <Spinner size="sm" className="text-[#F5F3EF]" />
+        <SpeederLoader variant="inline" label="Connecting with Google" className="text-[#F5F3EF]" />
       ) : (
         <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
           <path

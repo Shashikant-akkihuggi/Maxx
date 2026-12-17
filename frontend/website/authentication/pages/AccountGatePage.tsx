@@ -1,8 +1,9 @@
 import { useState } from "react";
 
-import { Button, Spinner } from "@max/ui";
+import { Button } from "@max/ui";
 
 import { RouteLink } from "@/app/router";
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { useRouter } from "@/app/use-router";
 import { AuthLayout } from "@/authentication/components/AuthLayout";
 import { ProtectedRoute } from "@/authentication/components/ProtectedRoute";
@@ -91,10 +92,12 @@ function AuthenticatedShell() {
           className="h-10 w-full rounded-full bg-[#A31C1B] text-[#F5F3EF] hover:bg-[#b82221]"
         >
           {signingOut ? (
-            <>
-              <Spinner size="sm" className="text-[#F5F3EF]" />
-              Signing out…
-            </>
+            <SpeederLoader
+              variant="inline"
+              showLabel
+              label="Signing out…"
+              className="text-[#F5F3EF]"
+            />
           ) : (
             "Sign out"
           )}

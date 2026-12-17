@@ -1,6 +1,8 @@
 import { useState } from "react";
 
-import { Button, Spinner, cn } from "@max/ui";
+import { Button, cn } from "@max/ui";
+
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 
 import type { UseVoiceConversationResult } from "@/workspace/ai-coach/hooks/useVoiceConversation";
 import type {
@@ -203,7 +205,7 @@ export function VoiceControlsBar({ voice, disabled = false }: VoiceControlsBarPr
           )}
         >
           <div className="flex items-center gap-2">
-            {isBusyProcessing && <Spinner size="sm" />}
+            {isBusyProcessing && <SpeederLoader variant="inline" label="Processing local voice" />}
             <span>
               {voiceError
                 ? voiceError

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { PremiumPaymentInstructions, PremiumPaymentRecord } from "@max/contracts";
-import { Button, Input, Label, LoadingState, cn } from "@max/ui";
+import { Button, Input, Label, cn } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { PremiumBadge } from "@/premium/components/PremiumBadge";
 import { usePremium } from "@/premium/hooks/usePremium";
 import {
@@ -340,7 +341,7 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
 
       {status === "loading" ? (
         <div className="rounded-2xl border border-border bg-card p-8">
-          <LoadingState label="Checking your Premium status…" />
+          <SpeederLoader variant="section" label="Checking your Premium status…" />
         </div>
       ) : (
         <>
@@ -440,9 +441,11 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
                   onClick={() => void handleUpgrade()}
                   className="w-full sm:w-auto sm:self-start"
                 >
-                  {isBusy
-                    ? PHASE_MESSAGES[phase]
-                    : `Upgrade for ${formatPremiumPrice(PREMIUM_PURCHASE_OFFER)}`}
+                  {isBusy ? (
+                    <SpeederLoader variant="inline" showLabel label={PHASE_MESSAGES[phase]} />
+                  ) : (
+                    `Upgrade for ${formatPremiumPrice(PREMIUM_PURCHASE_OFFER)}`
+                  )}
                 </Button>
               )}
 
@@ -613,7 +616,11 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
                           type="submit"
                           disabled={phase === "submitting_utr" || !isValidUtrFormat(utrInput)}
                         >
-                          {phase === "submitting_utr" ? "Submitting…" : "Submit UTR"}
+                          {phase === "submitting_utr" ? (
+                            <SpeederLoader variant="inline" showLabel label="Submitting…" />
+                          ) : (
+                            "Submit UTR"
+                          )}
                         </Button>
                       </div>
                       {utrError && <p className="text-xs text-destructive">{utrError}</p>}
@@ -671,11 +678,13 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
                     disabled={refreshing}
                     onClick={() => void refreshStatus()}
                   >
-                    {refreshing
-                      ? "Syncing…"
-                      : payment.status === "RECONCILED"
-                        ? "Sync Premium status"
-                        : "Refresh status"}
+                    {refreshing ? (
+                      <SpeederLoader variant="inline" showLabel label="Syncing…" />
+                    ) : payment.status === "RECONCILED" ? (
+                      "Sync Premium status"
+                    ) : (
+                      "Refresh status"
+                    )}
                   </Button>
                 </div>
               )}

@@ -13,7 +13,9 @@ import type {
   WorkspaceWidgetPlacement,
   WorkspaceWidgetSize,
 } from "@max/types";
-import { Button, Input, Spinner, cn } from "@max/ui";
+import { Button, Input, cn } from "@max/ui";
+
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 
 import { WorkspaceThemeCustomizer } from "@/workspace/components/WorkspaceThemeCustomizer";
 import {
@@ -1021,10 +1023,11 @@ export function CustomWorkspaceSetup({
           className="min-w-[220px]"
         >
           {submitting ? (
-            <>
-              <Spinner size="sm" />
-              <span>{isCreate ? "Creating My Workspace…" : "Saving Workspace…"}</span>
-            </>
+            <SpeederLoader
+              variant="inline"
+              showLabel
+              label={isCreate ? "Creating My Workspace…" : "Saving Workspace…"}
+            />
           ) : isCreate ? (
             "Create My Workspace"
           ) : (

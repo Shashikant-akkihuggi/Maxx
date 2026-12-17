@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { LoadingState, cn } from "@max/ui";
+import { cn } from "@max/ui";
 
 import { useRouter } from "@/app/use-router";
 import { AuthTopBar } from "@/authentication/components/AuthLayout";
@@ -8,6 +8,7 @@ import { LoginForm } from "@/authentication/components/LoginForm";
 import { SignupForm } from "@/authentication/components/SignupForm";
 import { animStyle } from "@/authentication/styles/anim-style";
 import { useAuth } from "@/authentication/hooks/useAuth";
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import "@/authentication/styles/auth-curtain.css";
 
 export type AuthSplitMode = "login" | "signup";
@@ -60,7 +61,11 @@ export function AuthSplitPage({ mode }: AuthSplitPageProps) {
   if (status === "loading" || status === "authenticated") {
     return (
       <div className="min-h-screen bg-[#171717] text-[#F5F3EF]">
-        <LoadingState fullscreen label="Restoring your MAX session…" />
+        <SpeederLoader
+          variant="fullpage"
+          className="text-[#F5F3EF]"
+          label="Restoring your MAX session…"
+        />
       </div>
     );
   }

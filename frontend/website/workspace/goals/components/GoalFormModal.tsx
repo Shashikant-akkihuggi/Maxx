@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
-import { Button, Input, Label, Modal, Spinner, Textarea } from "@max/ui";
+import { Button, Input, Label, Modal, Textarea } from "@max/ui";
+
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 
 import {
   GOAL_DESCRIPTION_MAX_LENGTH,
@@ -311,10 +313,7 @@ export function GoalFormModal({
           </Button>
           <Button type="submit" disabled={saving} data-testid="goal-save-button">
             {saving ? (
-              <>
-                <Spinner size="sm" />
-                <span>Saving…</span>
-              </>
+              <SpeederLoader variant="inline" showLabel label="Saving…" />
             ) : isEdit ? (
               "Save changes"
             ) : (

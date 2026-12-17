@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { Spinner } from "@max/ui";
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 
 import { RouteLink } from "@/app/router";
 import { GoogleSignInButton } from "@/authentication/components/GoogleSignInButton";
@@ -159,10 +159,12 @@ export function LoginForm({
         style={animStyle(4, 21)}
       >
         {pendingAction === "email" ? (
-          <>
-            <Spinner size="sm" className="text-[#F5F3EF]" />
-            <span>Signing in…</span>
-          </>
+          <SpeederLoader
+            variant="inline"
+            showLabel
+            label="Signing in…"
+            className="text-[#F5F3EF]"
+          />
         ) : (
           "Sign In"
         )}

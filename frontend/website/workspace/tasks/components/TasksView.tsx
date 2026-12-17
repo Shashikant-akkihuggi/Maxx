@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 
-import { Button, EmptyState, LoadingState, Modal } from "@max/ui";
+import { Button, EmptyState, Modal } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { WorkspaceModuleIcon } from "@/workspace/components/WorkspaceModuleIcon";
 import { TaskFormModal } from "@/workspace/tasks/components/TaskFormModal";
 import { TaskRow } from "@/workspace/tasks/components/TaskRow";
@@ -171,7 +172,7 @@ export function TasksView({ taskState, goals = [], onBackToDashboard }: TasksVie
 
       {loading ? (
         <div className="rounded-xl border border-border bg-card">
-          <LoadingState label="Loading your tasks…" />
+          <SpeederLoader variant="section" label="Loading your tasks…" />
         </div>
       ) : visibleTasks.length === 0 ? (
         tasks.length === 0 ? (

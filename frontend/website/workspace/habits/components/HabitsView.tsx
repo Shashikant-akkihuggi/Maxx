@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 
-import { Button, EmptyState, LoadingState, Modal, cn } from "@max/ui";
+import { Button, EmptyState, Modal, cn } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { WorkspaceModuleIcon } from "@/workspace/components/WorkspaceModuleIcon";
 import { HabitCard } from "@/workspace/habits/components/HabitCard";
 import { HabitFormModal } from "@/workspace/habits/components/HabitFormModal";
@@ -146,7 +147,7 @@ export function HabitsView({ habitState, onBackToDashboard }: HabitsViewProps) {
 
       {loading ? (
         <div className="rounded-xl border border-border bg-card">
-          <LoadingState label="Loading your habits…" />
+          <SpeederLoader variant="section" label="Loading your habits…" />
         </div>
       ) : filteredHabits.length === 0 ? (
         habits.length === 0 ? (

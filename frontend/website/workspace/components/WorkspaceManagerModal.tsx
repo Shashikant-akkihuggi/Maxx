@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { WorkspaceSetupMode } from "@max/types";
 import { Button, Input, Modal, cn } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { CustomWorkspaceBuilderWizard } from "@/workspace/components/CustomWorkspaceBuilderWizard";
 import { getWorkspaceProfileOption } from "@/workspace/data/profiles";
 import type { UseWorkspaceSessionResult } from "@/workspace/hooks/useWorkspaceSession";
@@ -175,19 +176,29 @@ export function WorkspaceManagerModal({
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Active workspaces ({activeWorkspaces.length})
             </span>
-            <Button
-              type="button"
-              size="sm"
-              data-testid="create-new-workspace-btn"
-              disabled={submitting}
-              onClick={() => setCreatingMode("choose")}
-            >
-              + New workspace
-            </Button>
+            <div className="flex items-center gap-2.5">
+              {submitting && (
+                <SpeederLoader
+                  variant="inline"
+                  showLabel
+                  label="Switching…"
+                  className="text-muted-foreground"
+                />
+              )}
+              <Button
+                type="button"
+                size="sm"
+                data-testid="create-new-workspace-btn"
+                disabled={submitting}
+                onClick={() => setCreatingMode("choose")}
+              >
+                + New workspace
+              </Button>
+            </div>
           </div>
 
           <div className="space-y-2.5">

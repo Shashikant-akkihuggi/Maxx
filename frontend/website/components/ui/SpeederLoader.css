@@ -1,0 +1,328 @@
+/**
+ * From Uiverse.io by anand_4957 - https://uiverse.io/anand_4957/moody-ladybug-99
+ * MIT License, Copyright (c) anand_4957 (Anand Kotadiya)
+ */
+
+.max-speeder-root {
+  --max-speeder-ink: currentColor;
+}
+
+.max-speeder-stage {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--max-speeder-ink);
+}
+
+.max-speeder-stage--fullpage {
+  width: min(280px, 100%);
+  height: 112px;
+}
+
+.max-speeder-stage--section {
+  width: min(240px, 100%);
+  height: 92px;
+}
+
+.max-speeder-stage--inline {
+  width: 36px;
+  height: 16px;
+}
+
+.max-speeder-viewport {
+  position: relative;
+  width: 220px;
+  height: 88px;
+  flex-shrink: 0;
+}
+
+.max-speeder-stage--inline .max-speeder-viewport {
+  transform: scale(0.16);
+  transform-origin: center center;
+}
+
+.max-speeder-loader {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin-left: -50px;
+  animation: max-speeder-body 0.4s linear infinite;
+}
+
+.max-speeder-loader > span {
+  height: 5px;
+  width: 35px;
+  background: var(--max-speeder-ink);
+  position: absolute;
+  top: -19px;
+  left: 60px;
+  border-radius: 2px 10px 1px 0;
+}
+
+.max-speeder-base span {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-top: 6px solid transparent;
+  border-right: 100px solid var(--max-speeder-ink);
+  border-bottom: 6px solid transparent;
+  top: -16px;
+  left: 10px;
+}
+
+.max-speeder-base span::before {
+  content: "";
+  height: 22px;
+  width: 22px;
+  background: var(--max-speeder-ink);
+  position: absolute;
+  right: -110px;
+  top: -16px;
+  border-radius: 50%;
+}
+
+.max-speeder-base span::after {
+  content: "";
+  height: 6px;
+  width: 83px;
+  background: var(--max-speeder-ink);
+  position: absolute;
+  right: -88px;
+  top: -12px;
+  transform: rotate(-42deg);
+  border-radius: 0 5px 0 0;
+}
+
+.max-speeder-face {
+  position: absolute;
+  height: 12px;
+  width: 20px;
+  background: var(--max-speeder-ink);
+  border-radius: 20px 20px 0 0;
+  transform: rotate(-40deg);
+  right: -125px;
+  top: -15px;
+}
+
+.max-speeder-face::after {
+  content: "";
+  height: 12px;
+  width: 12px;
+  background: var(--max-speeder-ink);
+  position: absolute;
+  right: 4px;
+  top: 7px;
+  border-radius: 0 0 0 2px;
+}
+
+.max-speeder-loader > span > span {
+  position: absolute;
+  width: 30px;
+  height: 1px;
+  background: var(--max-speeder-ink);
+  animation: max-speeder-fazer1 0.2s linear infinite;
+}
+
+.max-speeder-loader > span > span:nth-child(2) {
+  top: 3px;
+  animation: max-speeder-fazer2 0.4s linear infinite;
+}
+
+.max-speeder-loader > span > span:nth-child(3) {
+  top: 1px;
+  animation: max-speeder-fazer3 0.4s linear infinite;
+}
+
+.max-speeder-loader > span > span:nth-child(4) {
+  top: 4px;
+  animation: max-speeder-fazer4 0.4s linear infinite;
+}
+
+.max-speeder-longfazers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.max-speeder-longfazers span {
+  position: absolute;
+  height: 2px;
+  width: 20%;
+  background: var(--max-speeder-ink);
+  opacity: 0.45;
+}
+
+.max-speeder-longfazers span:nth-child(1) {
+  top: 20%;
+  animation: max-speeder-lf1 0.6s linear infinite;
+  animation-delay: -5s;
+}
+
+.max-speeder-longfazers span:nth-child(2) {
+  top: 40%;
+  animation: max-speeder-lf2 0.8s linear infinite;
+  animation-delay: -1s;
+}
+
+.max-speeder-longfazers span:nth-child(3) {
+  top: 60%;
+  animation: max-speeder-lf3 0.6s linear infinite;
+}
+
+.max-speeder-longfazers span:nth-child(4) {
+  top: 80%;
+  animation: max-speeder-lf4 0.5s linear infinite;
+  animation-delay: -3s;
+}
+
+@keyframes max-speeder-body {
+  0% {
+    transform: translate(2px, 1px) rotate(0deg);
+  }
+  10% {
+    transform: translate(-1px, -3px) rotate(-1deg);
+  }
+  20% {
+    transform: translate(-2px, 0px) rotate(1deg);
+  }
+  30% {
+    transform: translate(1px, 2px) rotate(0deg);
+  }
+  40% {
+    transform: translate(1px, -1px) rotate(1deg);
+  }
+  50% {
+    transform: translate(-1px, 3px) rotate(-1deg);
+  }
+  60% {
+    transform: translate(-1px, 1px) rotate(0deg);
+  }
+  70% {
+    transform: translate(3px, 1px) rotate(-1deg);
+  }
+  80% {
+    transform: translate(-2px, -1px) rotate(1deg);
+  }
+  90% {
+    transform: translate(2px, 1px) rotate(0deg);
+  }
+  100% {
+    transform: translate(1px, -2px) rotate(-1deg);
+  }
+}
+
+@keyframes max-speeder-fazer1 {
+  0% {
+    left: 0;
+  }
+  100% {
+    left: -80px;
+    opacity: 0;
+  }
+}
+
+@keyframes max-speeder-fazer2 {
+  0% {
+    left: 0;
+  }
+  100% {
+    left: -100px;
+    opacity: 0;
+  }
+}
+
+@keyframes max-speeder-fazer3 {
+  0% {
+    left: 0;
+  }
+  100% {
+    left: -50px;
+    opacity: 0;
+  }
+}
+
+@keyframes max-speeder-fazer4 {
+  0% {
+    left: 0;
+  }
+  100% {
+    left: -150px;
+    opacity: 0;
+  }
+}
+
+@keyframes max-speeder-lf1 {
+  0% {
+    left: 200%;
+  }
+  100% {
+    left: -200%;
+    opacity: 0;
+  }
+}
+
+@keyframes max-speeder-lf2 {
+  0% {
+    left: 200%;
+  }
+  100% {
+    left: -200%;
+    opacity: 0;
+  }
+}
+
+@keyframes max-speeder-lf3 {
+  0% {
+    left: 200%;
+  }
+  100% {
+    left: -200%;
+    opacity: 0;
+  }
+}
+
+@keyframes max-speeder-lf4 {
+  0% {
+    left: 200%;
+  }
+  100% {
+    left: -200%;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .max-speeder-loader,
+  .max-speeder-loader > span > span,
+  .max-speeder-longfazers span {
+    animation: none;
+  }
+
+  .max-speeder-loader {
+    transform: none;
+  }
+
+  .max-speeder-loader > span > span {
+    left: -24px;
+    opacity: 0.45;
+  }
+
+  .max-speeder-longfazers span {
+    left: 8%;
+    width: 14%;
+    opacity: 0.25;
+  }
+
+  .max-speeder-longfazers span:nth-child(2) {
+    left: 76%;
+  }
+
+  .max-speeder-longfazers span:nth-child(4) {
+    left: 70%;
+  }
+}

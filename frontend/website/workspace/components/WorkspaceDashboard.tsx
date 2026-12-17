@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { WorkspaceWidgetPlacement, WorkspaceWidgetSize } from "@max/types";
 import { Button, Input, cn } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import type { UseAiCoachResult } from "@/workspace/ai-coach/hooks/useAiCoach";
 import type { ProductivityAnalyticsReport } from "@/workspace/analytics/types/analytics.types";
 import type { CalendarEvent } from "@/workspace/calendar/types/calendar.types";
@@ -308,12 +309,22 @@ export function WorkspaceDashboard({
         return (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
-              <h2
-                id="dashboard-tasks-summary"
-                className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"
-              >
-                Productivity overview
-              </h2>
+              <div className="flex items-center gap-3">
+                <h2
+                  id="dashboard-tasks-summary"
+                  className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+                >
+                  Productivity overview
+                </h2>
+                {(tasksLoading || goalState.loading || habitState.loading || focusState.loading) && (
+                  <SpeederLoader
+                    variant="inline"
+                    showLabel
+                    label="Syncing…"
+                    className="text-muted-foreground"
+                  />
+                )}
+              </div>
               {isModuleEnabled("analytics") && (
                 <button
                   type="button"

@@ -1,6 +1,8 @@
 import { useState } from "react";
 
-import { EmptyState, LoadingState, cn } from "@max/ui";
+import { EmptyState, cn } from "@max/ui";
+
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 
 import type {
   AnalyticsTimeframe,
@@ -70,7 +72,7 @@ export function AnalyticsView({ report, loading, onBackToDashboard }: AnalyticsV
 
       {loading ? (
         <div className="rounded-xl border border-border bg-card">
-          <LoadingState label="Calculating analytics from records…" />
+          <SpeederLoader variant="section" label="Calculating analytics from records…" />
         </div>
       ) : !report.hasAnyRecords ? (
         <EmptyState

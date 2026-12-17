@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 
-import { Button, LoadingState, cn } from "@max/ui";
+import { Button, cn } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { CalendarEventModal } from "@/workspace/calendar/components/CalendarEventModal";
 import { CalendarItemDetailModal } from "@/workspace/calendar/components/CalendarItemDetailModal";
 import type { UseCalendarEventsResult } from "@/workspace/calendar/hooks/useCalendarEvents";
@@ -247,7 +248,7 @@ export function CalendarView({
 
       {loading ? (
         <div className="rounded-xl border border-border bg-card">
-          <LoadingState label="Loading calendar…" />
+          <SpeederLoader variant="section" label="Loading calendar…" />
         </div>
       ) : mode === "month" ? (
         <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">

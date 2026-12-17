@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { Button, Input, Spinner, cn } from "@max/ui";
+import { Button, Input, cn } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { MarkdownText } from "@/workspace/ai-coach/components/MarkdownText";
 import { VoiceControlsBar } from "@/workspace/ai-coach/components/VoiceControlsBar";
 import type { UseAiCoachResult } from "@/workspace/ai-coach/hooks/useAiCoach";
@@ -97,7 +98,11 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
             onClick={() => void refreshStatus()}
             className="h-8 text-xs"
           >
-            {checkingStatus ? "Probing…" : "Check model status"}
+            {checkingStatus ? (
+              <SpeederLoader variant="inline" showLabel label="Probing…" />
+            ) : (
+              "Check model status"
+            )}
           </Button>
         </div>
       </div>
@@ -130,7 +135,10 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
                 Local AI model unavailable: {modelStatus.reason || "Ollama is offline"}
               </span>
             ) : (
-              <span>{statusError || "Checking backend API and local Ollama availability…"}</span>
+              <span className="inline-flex items-center gap-2">
+                {!statusError && <SpeederLoader variant="inline" label="Checking local AI status" />}
+                <span>{statusError || "Checking backend API and local Ollama availability…"}</span>
+              </span>
             )}
           </div>
           {modelStatus?.installedModels && modelStatus.installedModels.length > 0 && (
@@ -212,10 +220,7 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
             data-testid="ai-coach-submit"
           >
             {submitting ? (
-              <>
-                <Spinner size="sm" />
-                <span>Thinking…</span>
-              </>
+              <SpeederLoader variant="inline" showLabel label="Thinking…" />
             ) : (
               "Ask AI Coach"
             )}

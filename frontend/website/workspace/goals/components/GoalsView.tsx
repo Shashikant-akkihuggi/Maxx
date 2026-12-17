@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 
-import { Button, EmptyState, Input, LoadingState, Modal, cn } from "@max/ui";
+import { Button, EmptyState, Input, Modal, cn } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { WorkspaceModuleIcon } from "@/workspace/components/WorkspaceModuleIcon";
 import { GoalCard } from "@/workspace/goals/components/GoalCard";
 import { GoalFormModal } from "@/workspace/goals/components/GoalFormModal";
@@ -241,7 +242,7 @@ export function GoalsView({ goalState, taskState, onBackToDashboard }: GoalsView
 
       {loading ? (
         <div className="rounded-xl border border-border bg-card">
-          <LoadingState label="Loading your goals…" />
+          <SpeederLoader variant="section" label="Loading your goals…" />
         </div>
       ) : visibleGoals.length === 0 ? (
         goals.length === 0 ? (

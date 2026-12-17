@@ -1,5 +1,6 @@
-import { Button, EmptyState, LoadingState } from "@max/ui";
+import { Button, EmptyState } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { WorkspaceModuleIcon } from "@/workspace/components/WorkspaceModuleIcon";
 import { FocusTimerCard } from "@/workspace/focus/components/FocusTimerCard";
 import type { UseFocusSessionsResult } from "@/workspace/focus/hooks/useFocusSessions";
@@ -85,7 +86,7 @@ export function FocusView({ focusState, tasks, onBackToDashboard }: FocusViewPro
 
         {loading ? (
           <div className="rounded-xl border border-border bg-card">
-            <LoadingState label="Loading focus history…" />
+            <SpeederLoader variant="section" label="Loading focus history…" />
           </div>
         ) : history.length === 0 ? (
           <EmptyState

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 
-import { Button, Container, LoadingState } from "@max/ui";
+import { Button, Container } from "@max/ui";
 
 import { useRouter } from "@/app/use-router";
 import { ProtectedRoute, useAuth } from "@/authentication";
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { AdminPaymentsPage, PremiumGate, PremiumPage, checkAdminAccess, usePremium } from "@/premium";
 import { AdvancedAiView, useAdvancedAi } from "@/workspace/advanced-ai";
 import { AiCoachView } from "@/workspace/ai-coach/components/AiCoachView";
@@ -535,8 +536,9 @@ function AuthenticatedWorkspace() {
   if (session.status === "loading" || session.status === "needs_onboarding") {
     return (
       <div className="min-h-screen bg-[#06110C] text-[#F5F3EF]">
-        <LoadingState
-          fullscreen
+        <SpeederLoader
+          variant="fullpage"
+          className="text-[#F5F3EF]"
           label={
             session.status === "needs_onboarding"
               ? "Opening workspace setup…"

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
-import { Button, Input, Label, Modal, Spinner, Textarea } from "@max/ui";
+import { Button, Input, Label, Modal, Textarea } from "@max/ui";
+
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 
 import {
   TASK_CATEGORY_MAX_LENGTH,
@@ -298,10 +300,7 @@ export function TaskFormModal({
           </Button>
           <Button type="submit" disabled={saving} data-testid="task-save-button">
             {saving ? (
-              <>
-                <Spinner size="sm" />
-                <span>Saving…</span>
-              </>
+              <SpeederLoader variant="inline" showLabel label="Saving…" />
             ) : isEdit ? (
               "Save changes"
             ) : (

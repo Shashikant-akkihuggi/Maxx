@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { AdminPaymentReviewItem } from "@max/contracts";
 import { Button, Input, Modal } from "@max/ui";
 
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { AdminPaymentStatusBadge } from "@/premium/components/AdminPaymentStatusBadge";
 import {
   PREMIUM_PURCHASE_OFFER,
@@ -305,7 +306,11 @@ export function AdminPaymentDetailModal({
                       onClick={() => void handleConfirmApprove()}
                       className="bg-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500"
                     >
-                      {busy ? "Settling…" : "Confirm approval & activate Premium"}
+                      {busy ? (
+                        <SpeederLoader variant="inline" showLabel label="Settling…" />
+                      ) : (
+                        "Confirm approval & activate Premium"
+                      )}
                     </Button>
                     <Button
                       type="button"
@@ -339,7 +344,11 @@ export function AdminPaymentDetailModal({
                       disabled={busy}
                       onClick={() => void handleConfirmReject()}
                     >
-                      {busy ? "Rejecting…" : "Confirm rejection"}
+                      {busy ? (
+                        <SpeederLoader variant="inline" showLabel label="Rejecting…" />
+                      ) : (
+                        "Confirm rejection"
+                      )}
                     </Button>
                     <Button
                       type="button"

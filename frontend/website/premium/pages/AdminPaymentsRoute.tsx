@@ -7,13 +7,13 @@ import {
   type WorkspaceThemeId,
   Button,
   Container,
-  LoadingState,
   Logo,
   cn,
 } from "@max/ui";
 
 import { useRouter } from "@/app/use-router";
 import { ProtectedRoute, useAuth } from "@/authentication";
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { AdminPaymentsPage } from "@/premium/pages/AdminPaymentsPage";
 import { checkAdminAccess } from "@/premium/services/admin-payments.service";
 import {
@@ -89,7 +89,11 @@ function AdminPaymentsGuard() {
   if (checking) {
     return (
       <div className="min-h-screen bg-[#06110C] text-[#F5F3EF]">
-        <LoadingState fullscreen label="Verifying administrator authorization…" />
+        <SpeederLoader
+          variant="fullpage"
+          className="text-[#F5F3EF]"
+          label="Verifying administrator authorization…"
+        />
       </div>
     );
   }

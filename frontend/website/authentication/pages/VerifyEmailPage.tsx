@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 
-import { Button, Spinner } from "@max/ui";
+import { Button } from "@max/ui";
 
 import { useRouter } from "@/app/use-router";
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { AuthLayout } from "@/authentication/components/AuthLayout";
 import { ProtectedRoute } from "@/authentication/components/ProtectedRoute";
 import { useAuth } from "@/authentication/hooks/useAuth";
@@ -121,10 +122,12 @@ function VerifyEmailContent() {
             className="h-10 w-full rounded-full bg-[#A31C1B] text-[#F5F3EF] shadow-[0_10px_28px_-10px_rgba(163,28,27,0.8)] hover:bg-[#b82221]"
           >
             {pendingAction === "reload" ? (
-              <>
-                <Spinner size="sm" className="text-[#F5F3EF]" />
-                Checking verification…
-              </>
+              <SpeederLoader
+                variant="inline"
+                showLabel
+                label="Checking verification…"
+                className="text-[#F5F3EF]"
+              />
             ) : (
               "I've verified my email"
             )}
@@ -138,10 +141,12 @@ function VerifyEmailContent() {
             className="max-glass-chip h-10 w-full rounded-full border-white/15 bg-[#111714]/90 text-[#F5F3EF] hover:border-[#2A8A5C]/45 hover:bg-[#17211c] hover:text-[#F5F3EF]"
           >
             {pendingAction === "resend" ? (
-              <>
-                <Spinner size="sm" className="text-[#F5F3EF]" />
-                Sending email…
-              </>
+              <SpeederLoader
+                variant="inline"
+                showLabel
+                label="Sending email…"
+                className="text-[#F5F3EF]"
+              />
             ) : (
               "Resend verification email"
             )}

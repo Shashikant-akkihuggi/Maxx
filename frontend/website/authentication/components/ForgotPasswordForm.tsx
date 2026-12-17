@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { Button, Input, Label, Spinner } from "@max/ui";
+import { Button, Input, Label } from "@max/ui";
 
 import { mapFirebaseAuthError } from "@/authentication/services/auth.service";
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 
 export interface ForgotPasswordFormProps {
   isBusy: boolean;
@@ -101,10 +102,12 @@ export function ForgotPasswordForm({ isBusy, onResetPassword }: ForgotPasswordFo
           className="h-10 w-full rounded-full bg-[#A31C1B] text-[#F5F3EF] shadow-[0_10px_28px_-10px_rgba(163,28,27,0.8)] hover:bg-[#b82221]"
         >
           {submitting ? (
-            <>
-              <Spinner size="sm" className="text-[#F5F3EF]" />
-              Sending reset link…
-            </>
+            <SpeederLoader
+              variant="inline"
+              showLabel
+              label="Sending reset link…"
+              className="text-[#F5F3EF]"
+            />
           ) : (
             "Send reset link"
           )}

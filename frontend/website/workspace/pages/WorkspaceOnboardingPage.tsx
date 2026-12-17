@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 
 import type { WorkspaceKind, WorkspaceSetupMode } from "@max/types";
-import { Button, LoadingState, Logo, Spinner, cn } from "@max/ui";
+import { Button, Logo, cn } from "@max/ui";
 
 import { useRouter } from "@/app/use-router";
 import { ProtectedRoute, useAuth } from "@/authentication";
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { CustomWorkspaceBuilderWizard } from "@/workspace/components/CustomWorkspaceBuilderWizard";
 import { useWorkspaceSession } from "@/workspace/hooks/useWorkspaceSession";
 import type { CustomWorkspaceConfigInput } from "@/workspace/types/workspace.types";
@@ -140,8 +141,9 @@ function WorkspaceOnboardingShell() {
   if (session.status === "loading" || session.status === "ready") {
     return (
       <div className="min-h-screen bg-[#06110C] text-[#F5F3EF]">
-        <LoadingState
-          fullscreen
+        <SpeederLoader
+          variant="fullpage"
+          className="text-[#F5F3EF]"
           label={
             session.status === "ready"
               ? "Opening your MAX workspace…"
@@ -329,10 +331,12 @@ function WorkspaceOnboardingShell() {
                 className="h-11 min-w-[260px] rounded-full bg-[#A31C1B] px-7 text-sm font-semibold text-[#F5F3EF] shadow-[0_14px_34px_-12px_rgba(163,28,27,0.85)] transition-all hover:bg-[#b82221] disabled:opacity-60"
               >
                 {session.submitting ? (
-                  <>
-                    <Spinner size="sm" className="text-[#F5F3EF]" />
-                    <span>Initializing MAX Workspace…</span>
-                  </>
+                  <SpeederLoader
+                    variant="inline"
+                    showLabel
+                    label="Initializing MAX Workspace…"
+                    className="text-[#F5F3EF]"
+                  />
                 ) : selectedKind === "custom" ? (
                   "Build Custom Workspace"
                 ) : (

@@ -1,10 +1,9 @@
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
-import { LoadingState } from "@max/ui";
-
 import { useRouter } from "@/app/use-router";
 import { useAuth } from "@/authentication/hooks/useAuth";
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 
 export interface ProtectedRouteProps {
   children: ReactNode;
@@ -42,8 +41,9 @@ export function ProtectedRoute({
   if (status === "loading" || status === "unauthenticated" || needsVerification) {
     return (
       <div className="min-h-screen bg-[#06110C] text-[#F5F3EF]">
-        <LoadingState
-          fullscreen
+        <SpeederLoader
+          variant="fullpage"
+          className="text-[#F5F3EF]"
           label={
             status === "loading" ? "Restoring your MAX session…" : "Redirecting…"
           }

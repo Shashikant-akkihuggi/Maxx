@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
-import { Button, Input, Label, Modal, Spinner, Textarea } from "@max/ui";
+import { Button, Input, Label, Modal, Textarea } from "@max/ui";
+
+import { SpeederLoader } from "@/components/ui/SpeederLoader";
 
 import {
   CALENDAR_DESCRIPTION_MAX_LENGTH,
@@ -295,10 +297,7 @@ export function CalendarEventModal({
             </Button>
             <Button type="submit" disabled={saving} data-testid="cal-save-button">
               {saving ? (
-                <>
-                  <Spinner size="sm" />
-                  <span>Saving…</span>
-                </>
+                <SpeederLoader variant="inline" showLabel label="Saving…" />
               ) : initialEvent ? (
                 "Save changes"
               ) : (
