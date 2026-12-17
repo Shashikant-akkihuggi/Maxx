@@ -7,6 +7,8 @@ export interface PremiumGateProps {
   /** Human-readable name of the gated feature. */
   featureLabel: string;
   description?: string;
+  highlights?: readonly string[];
+  note?: string;
   /** Opens the centralized Premium page from the upgrade prompt. */
   onUpgrade: () => void;
   children: ReactNode;
@@ -20,6 +22,8 @@ export interface PremiumGateProps {
 export function PremiumGate({
   featureLabel,
   description,
+  highlights,
+  note,
   onUpgrade,
   children,
 }: PremiumGateProps) {
@@ -28,6 +32,12 @@ export function PremiumGate({
   if (isPremium) return <>{children}</>;
 
   return (
-    <PremiumUpsell featureLabel={featureLabel} description={description} onUpgrade={onUpgrade} />
+    <PremiumUpsell
+      featureLabel={featureLabel}
+      description={description}
+      highlights={highlights}
+      note={note}
+      onUpgrade={onUpgrade}
+    />
   );
 }

@@ -157,7 +157,7 @@ export type SubscriptionStatus = "pending" | "active" | "expired" | "refunded" |
 
 export type SubscriptionPurchaseType = "one_time";
 
-export type SubscriptionProvider = "youpi_pg";
+export type SubscriptionProvider = "direct_upi" | "youpi_pg";
 
 /**
  * One-time Premium amount, expressed in the currency's **minor unit** (paise).
@@ -166,7 +166,7 @@ export type SubscriptionProvider = "youpi_pg";
  */
 export const PREMIUM_PRICE_AMOUNT = 10000;
 export const PREMIUM_PRICE_CURRENCY = "INR";
-export const PREMIUM_PROVIDER: SubscriptionProvider = "youpi_pg";
+export const PREMIUM_PROVIDER: SubscriptionProvider = "direct_upi";
 export const PREMIUM_PURCHASE_TYPE: SubscriptionPurchaseType = "one_time";
 
 /** Minor units per major unit for the Premium currency (100 paise = ₹1). */

@@ -1,7 +1,11 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PREMIUM_PRICE_AMOUNT, paiseToRupees } from "@max/types";
 
+import { PremiumContext } from "@/premium/context/premium-context";
+import { PremiumPage } from "@/premium/pages/PremiumPage";
 import {
   PREMIUM_PURCHASE_OFFER,
   formatPremiumPrice,
@@ -74,10 +78,18 @@ describe("Premium checkout authentication", () => {
         status: "INITIATED",
         amountPaise: 10000,
         currency: "INR",
-        provider: "youpi_pg",
-        checkoutUrl: "https://sandbox.youpi.test/checkout/pay_1",
+        provider: "direct_upi",
+        checkoutUrl: null,
+        paymentInstructions: {
+          payeeVpa: "8310984372-3@ybl",
+          payeeName: "Shashi",
+          upiUri: "upi://pay?pa=8310984372-3@ybl&pn=Shashi&am=100.00&cu=INR&tn=MAXPREM-1",
+          qrSvg: "<svg></svg>",
+          amount: "100.00",
+          currency: "INR",
+        },
         createdAt: "2026-12-15T00:00:00+00:00",
-        message: "Preparing checkout.",
+        message: "Complete the ₹100 UPI payment and submit your 12-digit UTR for verification.",
       }),
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -100,7 +112,7 @@ describe("Premium checkout authentication", () => {
     expect(authorization).not.toContain('"');
     expect(authorization).toBe(authorization.trim());
 
-    expect(result.status).toBe("redirecting");
+    expect(result.status).toBe("manual_upi");
   });
 
   it("does not call the backend when no user is signed in", async () => {
@@ -115,23 +127,23 @@ describe("Premium checkout authentication", () => {
     expect(result.status).toBe("error");
   });
 
-  it("returns manual_upi instructions when YouPI-PG issues paymentInstructions", async () => {
+  it("returns manual_upi instructions with Direct UPI payee & ₹100 QR SVG", async () => {
     getIdTokenMock.mockResolvedValue("firebase-id-token-abc");
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 201,
       json: async () => ({
         orderId: "MAXPREM-MANUAL-1",
-        paymentId: "pay_m1",
-        status: "ACTIVE",
+        paymentId: null,
+        status: "INITIATED",
         amountPaise: 10000,
         currency: "INR",
-        provider: "youpi_pg",
-        checkoutUrl: "http://localhost:7000/checkout/pay_m1",
+        provider: "direct_upi",
+        checkoutUrl: null,
         paymentInstructions: {
-          payeeVpa: "merchant@upi",
-          payeeName: "YOUPI Demo Store",
-          upiUri: "upi://pay?pa=merchant@upi&am=100.00&tn=MAXPREM-MANUAL-1",
+          payeeVpa: "8310984372-3@ybl",
+          payeeName: "Shashi",
+          upiUri: "upi://pay?pa=8310984372-3@ybl&pn=Shashi&am=100.00&cu=INR&tn=MAXPREM-MANUAL-1",
           qrSvg: "<svg></svg>",
           amount: "100.00",
           currency: "INR",
@@ -145,9 +157,29 @@ describe("Premium checkout authentication", () => {
     const result = await startPremiumCheckout();
     expect(result.status).toBe("manual_upi");
     if (result.status === "manual_upi") {
-      expect(result.paymentInstructions.payeeVpa).toBe("merchant@upi");
+      expect(result.paymentInstructions.payeeVpa).toBe("8310984372-3@ybl");
+      expect(result.paymentInstructions.payeeName).toBe("Shashi");
       expect(result.orderId).toBe("MAXPREM-MANUAL-1");
     }
+  });
+
+  it("renders PremiumPage upgrade UI without client-editable payment amounts", () => {
+    const html = renderToStaticMarkup(
+      createElement(PremiumContext.Provider, {
+        value: {
+          subscription: null,
+          isPremium: false,
+          status: "ready",
+          error: null,
+          refresh: async () => {},
+        },
+        children: createElement(PremiumPage, { onBackToDashboard: () => {} }),
+      }),
+    );
+
+    expect(html).toContain("₹100");
+    expect(html).toContain("Upgrade for ₹100");
+    expect(html).not.toContain('type="number"');
   });
 
   it("validates 12-digit UTR format strictly before calling backend", async () => {

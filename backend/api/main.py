@@ -13,7 +13,7 @@ import threading
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routers import admin_payments, ai_coach, health, premium, premium_payments, voice
+from api.routers import admin_payments, advanced_ai, ai_coach, health, premium, premium_payments, voice
 from services import local_env, payment_config
 from services.voice_service import warmup_local_tts
 
@@ -68,6 +68,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(health.router)
     app.include_router(ai_coach.router)
+    app.include_router(advanced_ai.router)
     app.include_router(premium.router)
     app.include_router(premium_payments.router)
     app.include_router(admin_payments.router)

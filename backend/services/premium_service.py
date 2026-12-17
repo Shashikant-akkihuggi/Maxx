@@ -28,6 +28,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 
+from fastapi import Depends, HTTPException, status
+
+from authentication.firebase_auth import require_firebase_claims
+
 # --- Canonical Premium configuration (mirrors @max/types) ---------------------
 
 USERS_COLLECTION = "users"
@@ -48,13 +52,14 @@ PREMIUM_ADMIN_AUDIT_COLLECTION = "premium-admin-audit"
 
 _VALID_PLANS = ("free", "premium")
 _VALID_STATUSES = ("pending", "active", "expired", "refunded", "revoked")
+_VALID_PROVIDERS = ("direct_upi", "youpi_pg")
 
 
 @dataclass(frozen=True)
 class PremiumConfig:
     """Single source of truth for the Premium offer (mirrors ``@max/types``)."""
 
-    provider: str = "youpi_pg"
+    provider: str = "direct_upi"
     # Payment amount in the currency's minor unit (paise). 10000 paise = ₹100.
     amount: int = 10000
     currency: str = "INR"
@@ -157,6 +162,7 @@ def normalize_subscription(data: dict[str, Any] | None) -> dict[str, Any]:
 
     plan = data.get("plan") if data.get("plan") in _VALID_PLANS else "free"
     status = data.get("status") if data.get("status") in _VALID_STATUSES else "expired"
+    provider = data.get("provider") if data.get("provider") in _VALID_PROVIDERS else PREMIUM_CONFIG.provider
 
     return {
         "plan": plan,
@@ -164,7 +170,7 @@ def normalize_subscription(data: dict[str, Any] | None) -> dict[str, Any]:
         "purchaseType": PREMIUM_CONFIG.purchase_type,
         "amount": int(data.get("amount") or PREMIUM_CONFIG.amount),
         "currency": str(data.get("currency") or PREMIUM_CONFIG.currency),
-        "provider": PREMIUM_CONFIG.provider,
+        "provider": provider,
         "orderId": _as_optional_str(data.get("orderId")),
         "transactionReference": _as_optional_str(data.get("transactionReference")),
         "activatedAt": _to_iso(data.get("activatedAt")),
@@ -236,6 +242,43 @@ def read_user_subscription(uid: str) -> dict[str, Any]:
     if not getattr(snapshot, "exists", False):
         return free_subscription()
     return normalize_subscription(snapshot.to_dict() or {})
+
+
+def require_active_premium_user(
+    auth_claims: dict[str, Any] = Depends(require_firebase_claims),
+) -> dict[str, Any]:
+    """FastAPI dependency enforcing an active server-verified Premium entitlement.
+
+    Never trusts frontend headers, local storage, or request-body flags. Reads
+    the authoritative ``users/{uid}/subscription/current`` document for the
+    token-verified UID and fails closed when storage is unavailable or when the
+    entitlement is missing, free, expired, refunded, or revoked.
+    """
+    uid = str(auth_claims["uid"])
+    try:
+        subscription = read_user_subscription(uid)
+    except PremiumStorageUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "PREMIUM_STORAGE_UNAVAILABLE",
+                "message": str(exc),
+            },
+        ) from exc
+
+    if not is_active_premium(subscription):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "PREMIUM_REQUIRED",
+                "message": "Advanced AI requires an active MAX Premium entitlement.",
+            },
+        )
+
+    return {
+        **auth_claims,
+        "subscription": subscription,
+    }
 
 
 def settlement_claim_id(*, order_id: str, transaction_reference: str | None) -> str:

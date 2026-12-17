@@ -23,7 +23,8 @@ export interface PremiumPageProps {
 }
 
 const PREMIUM_FEATURES = [
-  "AI productivity coach — grounded guidance and planning",
+  "Advanced AI — Deep Productivity Intelligence, Cross-Workspace Intelligence, Intelligent Planning, Predictive Insights, and Personalized AI Strategy",
+  "Basic AI Productivity Coach remains free for every authenticated account",
   "Works in every workspace: pre-built, student, professional, developer, entrepreneur, personal and custom",
   "One entitlement per account — never reset by switching, creating, duplicating or archiving workspaces",
 ];
@@ -209,7 +210,7 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
         provider: PREMIUM_PURCHASE_OFFER.provider,
         observedStatus: null,
         settlementStatus: null,
-        paymentMethod: "MANUAL_UPI",
+        paymentMethod: "DIRECT_UPI",
         transactionReference: result.transactionReference,
         utrSubmittedAt: result.utrSubmittedAt,
         paymentInstructions: result.paymentInstructions,
@@ -470,7 +471,10 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-muted-foreground">UPI ID</span>
                               <div className="flex items-center gap-2">
-                                <code className="rounded bg-background-secondary px-1.5 py-0.5 font-mono text-foreground">
+                                <code
+                                  data-testid="upi-payee-vpa"
+                                  className="rounded bg-background-secondary px-1.5 py-0.5 font-mono text-foreground"
+                                >
                                   {activeInstructions.payeeVpa}
                                 </code>
                                 <Button
@@ -479,33 +483,62 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
                                   size="sm"
                                   onClick={() => void handleCopyVpa()}
                                 >
-                                  {copiedVpa ? "Copied" : "Copy"}
+                                  {copiedVpa ? "Copied" : "Copy UPI ID"}
                                 </Button>
                               </div>
                             </div>
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-muted-foreground">Exact Amount</span>
+                              <span className="text-muted-foreground">Fixed Amount</span>
                               <span className="font-semibold text-foreground">
-                                ₹{activeInstructions.amount} ({activeInstructions.currency})
+                                ₹{activeInstructions.amount} {activeInstructions.currency} (One-time lifetime)
                               </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-muted-foreground">Payment Reference</span>
+                              <code className="truncate rounded bg-background-secondary px-1.5 py-0.5 font-mono text-foreground">
+                                {payment.orderId}
+                              </code>
                             </div>
                           </div>
 
                           {activeInstructions.upiUri && (
-                            <a
-                              href={activeInstructions.upiUri}
-                              className="inline-flex items-center justify-center rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors"
-                            >
-                              Open in UPI app
-                            </a>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <a
+                                href={activeInstructions.upiUri}
+                                className="inline-flex items-center justify-center rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors"
+                              >
+                                Open in compatible UPI app
+                              </a>
+                              <span className="text-[11px] text-muted-foreground">
+                                Works with Google Pay, PhonePe, Paytm, BHIM &amp; bank UPI apps
+                              </span>
+                            </div>
                           )}
 
-                          <p className="text-[11px] leading-relaxed text-muted-foreground">
-                            After completing the ₹100 payment, copy the 12-digit UTR / UPI reference
-                            number from your payment receipt and submit it below. Verification is
-                            manual against bank statements — submitting a UTR does not immediately
-                            activate Premium.
-                          </p>
+                          <div className="rounded-lg border border-border bg-card/60 p-3 space-y-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                            <p className="font-medium text-foreground">
+                              How to pay with Google Pay, PhonePe, Paytm, or another UPI app:
+                            </p>
+                            <ol className="list-decimal space-y-1 pl-4">
+                              <li>
+                                Scan the QR code above or copy UPI ID{" "}
+                                <span className="font-mono text-foreground">
+                                  {activeInstructions.payeeVpa}
+                                </span>{" "}
+                                to pay exact ₹{activeInstructions.amount}.
+                              </li>
+                              <li>
+                                In your UPI receipt, locate the 12-digit UTR / UPI reference number
+                                (shown as <strong>UPI Transaction ID</strong> in Google Pay or{" "}
+                                <strong>UTR / UPI Ref No.</strong> in PhonePe &amp; Paytm).
+                              </li>
+                              <li>
+                                Submit that 12-digit UTR below. Displaying the QR or opening a UPI
+                                app does not confirm payment — an administrator verifies your UTR
+                                against the receiving bank statement before activating Premium.
+                              </li>
+                            </ol>
+                          </div>
                         </div>
                       </div>
                     )}

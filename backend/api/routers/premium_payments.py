@@ -25,7 +25,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, s
 from pydantic import BaseModel, Field
 
 from authentication.firebase_auth import require_firebase_user
-from services import payment_config, premium_payment_service, youpi_pg_service
+from services import payment_config, premium_payment_service
 from services.premium_service import PremiumStorageUnavailable
 
 logger = logging.getLogger("max.premium.payments")
@@ -151,29 +151,19 @@ def create_payment_order(
             return_url=return_url,
             idempotency_key=key,
         )
-    except youpi_pg_service.YouPiPgError as exc:
-        logger.warning(
-            "payment create failed code=%s provider_status=%s provider_code=%s",
-            exc.code,
-            exc.status_code,
-            exc.provider_code or "-",
-        )
-        code = (
-            status.HTTP_503_SERVICE_UNAVAILABLE
-            if exc.code == "PROVIDER_UNAVAILABLE"
-            else status.HTTP_502_BAD_GATEWAY
-        )
+    except premium_payment_service.PaymentActionError as exc:
+        logger.warning("payment order rejected code=%s", exc.code)
         raise HTTPException(
-            status_code=code,
+            status_code=exc.status_code,
             detail={"code": exc.code, "message": str(exc)},
         ) from exc
     except PremiumStorageUnavailable as exc:
         raise _storage_unavailable(exc) from exc
 
     logger.info(
-        "payment order created orderId=%s paymentId=%s",
+        "payment order created orderId=%s status=%s",
         result["orderId"],
-        result.get("paymentId"),
+        result.get("status"),
     )
     return result
 
@@ -203,22 +193,6 @@ def submit_order_utr(
         logger.warning("utr submission rejected code=%s orderId=%s", exc.code, order_id)
         raise HTTPException(
             status_code=exc.status_code,
-            detail={"code": exc.code, "message": str(exc)},
-        ) from exc
-    except youpi_pg_service.YouPiPgError as exc:
-        logger.warning(
-            "utr submission gateway failed code=%s provider_status=%s provider_code=%s",
-            exc.code,
-            exc.status_code,
-            exc.provider_code or "-",
-        )
-        code = (
-            status.HTTP_503_SERVICE_UNAVAILABLE
-            if exc.code == "PROVIDER_UNAVAILABLE"
-            else status.HTTP_502_BAD_GATEWAY
-        )
-        raise HTTPException(
-            status_code=code,
             detail={"code": exc.code, "message": str(exc)},
         ) from exc
     except PremiumStorageUnavailable as exc:

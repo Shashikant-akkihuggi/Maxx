@@ -56,7 +56,7 @@ _RECOMMENDATION_RE = re.compile(
     r"recommend|recommendations|improve|improvements|advice|coaching|"
     r"suggest\s+(daily\s+)?priorit|what\s+next|how\s+can\s+i\s+be\s+more\s+productive|"
     r"help\s+me\s+plan|organize(?:\s+(?:my\s+)?(?:tasks?|day|week|schedule))?|"
-    r"schedule\s+plan|plan\s+(?:my|today|week|schedule|do))\b",
+    r"daily\s+plan|plan\s+for\s+today|schedule\s+plan|plan\s+(?:my|today|week|schedule|do))\b",
     re.IGNORECASE,
 )
 

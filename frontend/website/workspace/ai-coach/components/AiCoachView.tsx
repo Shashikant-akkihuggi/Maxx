@@ -14,10 +14,11 @@ export interface AiCoachViewProps {
 }
 
 const QUICK_PROMPTS = [
-  "What is MAX?",
+  "Generate a daily plan for today.",
   "What tasks are overdue?",
   "What should I prioritize today?",
-  "Analyze my habit consistency and focus history.",
+  "Give me guidance on my goals and habits.",
+  "What is MAX?",
 ];
 
 export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps) {

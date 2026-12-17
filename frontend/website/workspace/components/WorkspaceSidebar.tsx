@@ -81,7 +81,12 @@ export function WorkspaceSidebar({
   onCloseMobile,
 }: WorkspaceSidebarProps) {
   const coreToRender = visibleModules
-    ? WORKSPACE_MODULES.filter((mod) => mod.id === "dashboard" || visibleModules.includes(mod.id))
+    ? WORKSPACE_MODULES.filter(
+        (mod) =>
+          mod.id === "dashboard" ||
+          mod.id === "advanced-ai" ||
+          visibleModules.includes(mod.id),
+      )
     : WORKSPACE_MODULES;
 
   const specializedIds = visibleModules
@@ -96,6 +101,10 @@ export function WorkspaceSidebar({
       label: mod.label,
       group: !showGroups || mod.group === "Overview" ? undefined : mod.group,
       icon: <WorkspaceModuleIcon moduleId={mod.id as WorkspaceModuleId} />,
+      badge:
+        mod.id === "advanced-ai" ? (
+          <PremiumBadge label="Premium" />
+        ) : undefined,
     })),
     ...specializedIds.map((modId) => {
       const def = getCustomModuleDefinition(modId);

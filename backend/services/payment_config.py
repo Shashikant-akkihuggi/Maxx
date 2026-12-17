@@ -1,24 +1,30 @@
-"""Secure, **backend-only** configuration for the YouPI-PG payment integration.
+"""Backend-only Direct UPI & payment configuration for MAX Premium.
 
-Every value is read from server-side environment variables. None of these values
-is ever exposed to React, browser JavaScript, ``localStorage`` or any ``VITE_*``
-frontend variable. The integration is **disabled by default**: it becomes active
-only when an operator both enables it (``YOU_PI_PG_ENABLED=true``) and supplies a
-complete set of credentials.
+All receiving-account configuration lives in server-side environment variables
+and is never embedded in frontend bundles or scattered across code.
 
-See ARCHITECTURE.md §11 and the YouPI-PG merchant integration guide. Stage A
-records observed payments for reconciliation only — it never activates Premium.
+Required environment variables for Direct UPI + Manual UTR Verification:
+- ``MAX_UPI_ENABLED``    — truthy (``true``/``1``) to enable checkout.
+- ``MAX_UPI_VPA``        — receiving UPI VPA (e.g. ``merchant@bank``).
+- ``MAX_UPI_PAYEE_NAME`` — payee display name shown in UPI apps.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import re
 from dataclasses import dataclass
 from typing import Any
 
 logger = logging.getLogger("max.config")
 
+# Direct UPI environment variables (receiving account configuration)
+_ENV_UPI_ENABLED = "MAX_UPI_ENABLED"
+_ENV_UPI_VPA = "MAX_UPI_VPA"
+_ENV_UPI_PAYEE_NAME = "MAX_UPI_PAYEE_NAME"
+
+# Legacy YouPI-PG variables (retained only for unused/legacy compatibility paths)
 _ENV_BASE_URL = "YOU_PI_PG_BASE_URL"
 _ENV_MERCHANT_ID = "YOU_PI_PG_MERCHANT_ID"
 _ENV_MERCHANT_API_KEY = "YOU_PI_PG_MERCHANT_API_KEY"
@@ -27,10 +33,9 @@ _ENV_WEBHOOK_URL = "YOU_PI_PG_WEBHOOK_URL"
 _ENV_ENABLED = "YOU_PI_PG_ENABLED"
 
 _TRUTHY = {"1", "true", "yes", "on"}
+_VPA_RE = re.compile(r"^[A-Za-z0-9._-]{2,}@[A-Za-z0-9.-]{2,}$")
 
-# Where a user is returned after checkout. Only origins on this allow-list are
-# accepted, so the client can never choose an arbitrary redirect target. Mirrors
-# the API CORS allow-list in ``api/main.py``.
+# Where a user is returned after external redirects (origin allow-list).
 _DEFAULT_ALLOWED_RETURN_ORIGINS = (
     "http://localhost:5173",
     "http://localhost:5174",
@@ -40,13 +45,21 @@ _DEFAULT_ALLOWED_RETURN_ORIGINS = (
     "http://tauri.localhost",
 )
 
-# The public website mounts the workspace (which hosts the Premium page) at /app.
 _RETURN_PATH = "/app"
 
 
 @dataclass(frozen=True)
+class DirectUpiConfig:
+    """Immutable snapshot of server-controlled Direct UPI receiving settings."""
+
+    payee_vpa: str
+    payee_name: str
+    enabled: bool
+
+
+@dataclass(frozen=True)
 class YouPiPgConfig:
-    """Immutable snapshot of the YouPI-PG settings for one call."""
+    """Immutable snapshot of legacy YouPI-PG settings (unused by Direct UPI checkout)."""
 
     base_url: str
     merchant_id: str
@@ -63,8 +76,34 @@ class YouPiPgConfig:
         return f"{self.base_url.rstrip('/')}/api/v1/payments/{payment_id}"
 
 
+def load_direct_upi_config() -> DirectUpiConfig:
+    """Read Direct UPI receiving-account configuration strictly from server env."""
+    return DirectUpiConfig(
+        payee_vpa=os.getenv(_ENV_UPI_VPA, "").strip(),
+        payee_name=os.getenv(_ENV_UPI_PAYEE_NAME, "").strip(),
+        enabled=os.getenv(_ENV_UPI_ENABLED, "").strip().lower() in _TRUTHY,
+    )
+
+
+def missing_direct_upi_config(config: DirectUpiConfig | None = None) -> list[str]:
+    """Return missing or invalid Direct UPI configuration variable names."""
+    cfg = config or load_direct_upi_config()
+    missing: list[str] = []
+    if not cfg.payee_vpa or not _VPA_RE.fullmatch(cfg.payee_vpa):
+        missing.append(_ENV_UPI_VPA)
+    if not cfg.payee_name:
+        missing.append(_ENV_UPI_PAYEE_NAME)
+    return missing
+
+
+def is_direct_upi_enabled() -> bool:
+    """True only when Direct UPI is enabled and receiving account config is valid."""
+    cfg = load_direct_upi_config()
+    return cfg.enabled and not missing_direct_upi_config(cfg)
+
+
 def load_youpi_pg_config() -> YouPiPgConfig:
-    """Read the YouPI-PG configuration from the environment (never from a client)."""
+    """Read legacy YouPI-PG configuration from the environment."""
     return YouPiPgConfig(
         base_url=os.getenv(_ENV_BASE_URL, "").strip(),
         merchant_id=os.getenv(_ENV_MERCHANT_ID, "").strip(),
@@ -76,7 +115,7 @@ def load_youpi_pg_config() -> YouPiPgConfig:
 
 
 def missing_payment_config(config: YouPiPgConfig | None = None) -> list[str]:
-    """Names (never values) of required settings that are absent, for safe diagnostics."""
+    """Legacy YouPI-PG missing variable check (not used by Direct UPI checkout)."""
     cfg = config or load_youpi_pg_config()
     missing: list[str] = []
     if not cfg.base_url:
@@ -91,32 +130,24 @@ def missing_payment_config(config: YouPiPgConfig | None = None) -> list[str]:
 
 
 def is_payment_integration_enabled() -> bool:
-    """True only when the operator enabled the integration AND it is fully configured."""
-    config = load_youpi_pg_config()
-    return config.enabled and not missing_payment_config(config)
+    """True when MAX Premium Direct UPI checkout is enabled and configured."""
+    return is_direct_upi_enabled()
 
 
 def payment_startup_diagnostic() -> dict[str, Any]:
-    """Secret-free snapshot of whether Premium checkout can be enabled.
-
-    Reports the operator enable flag, whether checkout is actually ready, and the
-    **names** (never the values) of any missing required settings. Safe to log.
-    """
-    config = load_youpi_pg_config()
-    missing = missing_payment_config(config)
+    """Secret-free snapshot of whether Direct UPI Premium checkout is ready."""
+    config = load_direct_upi_config()
+    missing = missing_direct_upi_config(config)
     return {
         "enabled": config.enabled,
         "checkout_ready": config.enabled and not missing,
         "missing": missing,
+        "mode": "direct_upi",
     }
 
 
 def log_checkout_startup_status(log: logging.Logger | None = None) -> None:
-    """Emit a clear, secret-free startup line describing checkout readiness.
-
-    Names of missing settings are printed; values (merchant API key, webhook
-    secret, URLs) are never logged.
-    """
+    """Emit a clear, secret-free startup line describing Direct UPI readiness."""
     target = log or logger
     diagnostic = payment_startup_diagnostic()
     missing = diagnostic["missing"]
@@ -124,16 +155,16 @@ def log_checkout_startup_status(log: logging.Logger | None = None) -> None:
     missing_text = ", ".join(missing) if missing else "none"
 
     if diagnostic["checkout_ready"]:
-        target.info("Premium checkout is ENABLED (YouPI-PG is fully configured).")
+        target.info("Premium checkout is ENABLED (Direct UPI + manual UTR verification).")
     elif diagnostic["enabled"]:
         target.warning(
-            "Premium checkout is DISABLED: YOU_PI_PG_ENABLED=true but required "
-            "configuration is missing: %s",
+            "Premium checkout is DISABLED: MAX_UPI_ENABLED=true but required "
+            "configuration is missing or invalid: %s",
             missing_text,
         )
     else:
         target.info(
-            "Premium checkout is DISABLED (set YOU_PI_PG_ENABLED=true to enable). "
+            "Premium checkout is DISABLED (set MAX_UPI_ENABLED=true to enable). "
             "Missing required configuration: %s",
             missing_text,
         )
@@ -148,11 +179,7 @@ def allowed_return_origins() -> tuple[str, ...]:
 
 
 def resolve_return_url(origin: str | None) -> str | None:
-    """Map a validated browser ``Origin`` to the MAX return URL, else ``None``.
-
-    The client cannot choose where it is returned to: only origins on the
-    allow-list are accepted, preventing open-redirect abuse.
-    """
+    """Map a validated browser ``Origin`` to the MAX return URL, else ``None``."""
     if not origin:
         return None
     candidate = origin.strip().rstrip("/")

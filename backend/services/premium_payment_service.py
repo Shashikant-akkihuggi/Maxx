@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from services import premium_service, youpi_pg_service
+from services import payment_config, premium_service, upi_service, youpi_pg_service
 from services.premium_service import (
     PREMIUM_PAYMENTS_SUBCOLLECTION,
     PREMIUM_SETTLEMENTS_COLLECTION,
@@ -274,7 +274,7 @@ def resolve_settlement_status(event: str, payload: dict[str, Any]) -> str:
 def status_message(status: str) -> str:
     """Human-facing message. Premium activation is never implied before RECONCILED."""
     return {
-        "INITIATED": "Preparing checkout.",
+        "INITIATED": "Complete the ₹100 UPI payment and submit your 12-digit UTR for verification.",
         "ACTIVE": "Complete the ₹100 UPI payment and submit your 12-digit UTR for verification.",
         "PENDING_ADMIN_VERIFICATION": "UTR submitted — awaiting manual administrator verification.",
         "OBSERVED_SUCCESS": "Payment detected — verification pending.",
@@ -298,7 +298,7 @@ def _sanitize_payment_instructions(raw: Any) -> dict[str, Any] | None:
         "payeeName": payee_name,
         "upiUri": _as_str(raw.get("upiUri")),
         "qrSvg": _as_str(raw.get("qrSvg")),
-        "amount": _as_str(raw.get("amount")) or youpi_pg_service.rupees_string(
+        "amount": _as_str(raw.get("amount")) or upi_service.format_rupees_from_paise(
             premium_service.PREMIUM_CONFIG.amount
         ),
         "currency": _as_str(raw.get("currency")) or premium_service.PREMIUM_CONFIG.currency,
@@ -335,7 +335,7 @@ def to_public_payment(record: dict[str, Any]) -> dict[str, Any]:
         "status": _as_str(record.get("status")) or "INITIATED",
         "amountPaise": _as_int(record.get("amountPaise")) or 0,
         "currency": _as_str(record.get("currency")) or "INR",
-        "provider": _as_str(record.get("provider")) or "youpi_pg",
+        "provider": _as_str(record.get("provider")) or "direct_upi",
         "observedStatus": _as_str(record.get("observedStatus")),
         "settlementStatus": _as_str(record.get("settlementStatus")),
         "paymentMethod": _as_str(record.get("paymentMethod")),
@@ -374,24 +374,41 @@ def create_premium_order(
     return_url: str | None = None,
     idempotency_key: str | None = None,
 ) -> dict[str, Any]:
-    """Create a server-owned payment record and a YouPI-PG checkout session.
+    """Create a server-owned Direct UPI order with QR/payment instructions.
 
-    The amount and currency come exclusively from the canonical
-    ``premium_service.PREMIUM_CONFIG`` — never from the caller.
+    Does NOT call YouPI-PG or require SMS/Gmail observers. Amount and currency
+    come exclusively from ``premium_service.PREMIUM_CONFIG`` (₹100.00 INR) and
+    the receiving VPA/payee name come strictly from backend environment settings.
     """
+    _ = return_url  # Direct UPI completes in the user's UPI app + UTR submission.
+    direct_config = payment_config.load_direct_upi_config()
+    if not direct_config.enabled or payment_config.missing_direct_upi_config(direct_config):
+        raise PaymentActionError(
+            "PAYMENT_INTEGRATION_DISABLED",
+            "Premium checkout is not configured on this deployment.",
+            status_code=503,
+        )
+
     config = premium_service.PREMIUM_CONFIG
     client = _get_firestore_client()
     from firebase_admin import firestore
 
     if idempotency_key:
         existing = _find_by_idempotency_key(client, uid, idempotency_key)
-        if existing and existing.get("checkoutUrl") and existing.get("status") in (
+        if existing and existing.get("status") in (
             _OPEN_STATUSES | {"PENDING_ADMIN_VERIFICATION"}
         ):
             return _order_response_from_record(existing)
 
     order_id = generate_order_id()
     ref_time = _now_iso()
+    payment_instructions = upi_service.build_direct_upi_instructions(
+        config=direct_config,
+        amount_paise=config.amount,
+        currency=config.currency,
+        order_id=order_id,
+    )
+
     record_ref = _payment_ref(client, uid, order_id)
     record_ref.set(
         {
@@ -405,8 +422,8 @@ def create_premium_order(
             "observedStatus": None,
             "settlementStatus": SETTLEMENT_NOT_RECONCILED,
             "checkoutUrl": None,
-            "paymentMethod": "MANUAL_UPI",
-            "paymentInstructions": None,
+            "paymentMethod": "DIRECT_UPI",
+            "paymentInstructions": payment_instructions,
             "transactionReference": None,
             "utrSubmittedAt": None,
             "rejectionReason": None,
@@ -425,51 +442,19 @@ def create_premium_order(
         }
     )
 
-    try:
-        gateway = youpi_pg_service.create_payment_order(
-            order_id=order_id,
-            amount_paise=config.amount,
-            currency=config.currency,
-            uid=uid,
-            return_url=return_url,
-            idempotency_key=idempotency_key or order_id,
-        )
-    except youpi_pg_service.YouPiPgError:
-        record_ref.update(
-            {"status": "FAILED", "updatedAt": firestore.SERVER_TIMESTAMP}
-        )
-        raise
-
-    status = _map_gateway_status(gateway.get("status"))
-    payment_id = _as_str(gateway.get("paymentId"))
-    checkout_url = _as_str(gateway.get("checkoutUrl"))
-    gateway_method = _as_str(gateway.get("method")) or "MANUAL_UPI"
-    payment_instructions = _sanitize_payment_instructions(gateway.get("paymentInstructions"))
-    record_ref.update(
-        {
-            "paymentId": payment_id,
-            "status": status,
-            "checkoutUrl": checkout_url,
-            "paymentMethod": gateway_method,
-            "paymentInstructions": payment_instructions,
-            "updatedAt": firestore.SERVER_TIMESTAMP,
-        }
-    )
-
-    now = _now_iso()
     return {
         "orderId": order_id,
-        "paymentId": payment_id,
-        "status": status,
+        "paymentId": None,
+        "status": "INITIATED",
         "amountPaise": config.amount,
         "currency": config.currency,
         "provider": config.provider,
-        "checkoutUrl": checkout_url,
+        "checkoutUrl": None,
         "paymentInstructions": payment_instructions,
         "transactionReference": None,
         "utrSubmittedAt": None,
-        "createdAt": now,
-        "message": status_message(status),
+        "createdAt": ref_time,
+        "message": status_message("INITIATED"),
     }
 
 
@@ -545,20 +530,6 @@ def submit_user_utr(*, uid: str, order_id: str, utr: str) -> dict[str, Any]:
                 "This UTR reference has already been submitted on another order.",
                 status_code=409,
             )
-
-    payment_id = _as_str(existing.get("paymentId"))
-    payment_method = (_as_str(existing.get("paymentMethod")) or "").upper()
-    if payment_id and payment_method == "MANUAL_UPI":
-        try:
-            youpi_pg_service.submit_manual_utr(payment_id=payment_id, utr=clean_utr)
-        except youpi_pg_service.YouPiPgError as exc:
-            if exc.code == "DUPLICATE_UTR":
-                raise PaymentActionError(
-                    "DUPLICATE_UTR",
-                    "This UTR reference has already been submitted.",
-                    status_code=409,
-                ) from exc
-            raise
 
     now_iso = _now_iso()
     box: dict[str, Any] = {}
@@ -900,7 +871,7 @@ def _find_by_idempotency_key(client: Any, uid: str, key: str) -> dict[str, Any] 
     )
     for snapshot in query.stream():
         data = snapshot.to_dict() or {}
-        if data.get("checkoutUrl"):
+        if data.get("orderId"):
             return data
     return None
 
@@ -913,7 +884,7 @@ def _order_response_from_record(record: dict[str, Any]) -> dict[str, Any]:
         "status": status,
         "amountPaise": _as_int(record.get("amountPaise")) or 0,
         "currency": _as_str(record.get("currency")) or "INR",
-        "provider": _as_str(record.get("provider")) or "youpi_pg",
+        "provider": _as_str(record.get("provider")) or "direct_upi",
         "checkoutUrl": _as_str(record.get("checkoutUrl")),
         "paymentInstructions": _sanitize_payment_instructions(record.get("paymentInstructions")),
         "transactionReference": _as_str(record.get("transactionReference")),

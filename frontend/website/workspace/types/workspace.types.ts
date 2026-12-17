@@ -27,7 +27,8 @@ export type WorkspaceModuleId =
   | "focus"
   | "calendar"
   | "analytics"
-  | "ai-coach";
+  | "ai-coach"
+  | "advanced-ai";
 
 export type FeatureModuleId = Exclude<WorkspaceModuleId, "dashboard">;
 

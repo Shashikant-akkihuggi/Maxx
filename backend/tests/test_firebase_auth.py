@@ -45,12 +45,15 @@ _ENV_KEYS = (
     "GCLOUD_PROJECT",
 )
 _PAYMENT_ENV = {
+    "MAX_UPI_ENABLED": "true",
+    "MAX_UPI_VPA": "8310984372-3@ybl",
+    "MAX_UPI_PAYEE_NAME": "Shashi",
     "YOU_PI_PG_BASE_URL": "https://sandbox.youpi.test",
     "YOU_PI_PG_MERCHANT_ID": "merchant_test",
     "YOU_PI_PG_MERCHANT_API_KEY": "merchant-api-key-do-not-log",
     "YOU_PI_PG_WEBHOOK_SECRET": "webhook-secret-do-not-log",
     "YOU_PI_PG_WEBHOOK_URL": "https://api.max.test/premium/payments/webhook",
-    "YOU_PI_PG_ENABLED": "true",
+    "YOU_PI_PG_ENABLED": "false",
 }
 
 

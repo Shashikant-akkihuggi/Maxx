@@ -87,6 +87,17 @@ export function WorkspaceModuleIcon({
           <path d="M18.5 15.5 19.2 18l2.3.7-2.3.7-.7 2.1-.7-2.1-2.3-.7 2.3-.7z" />
         </svg>
       );
+    case "advanced-ai":
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="2.2" />
+          <circle cx="5" cy="6" r="1.5" />
+          <circle cx="19" cy="6" r="1.5" />
+          <circle cx="5" cy="18" r="1.5" />
+          <circle cx="19" cy="18" r="1.5" />
+          <path d="M6.3 7.2 10.3 10.6M17.7 7.2 13.7 10.6M6.3 16.8 10.3 13.4M17.7 16.8 13.7 13.4" />
+        </svg>
+      );
   }
 }
 

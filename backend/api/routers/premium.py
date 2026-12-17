@@ -33,7 +33,7 @@ class SubscriptionPayload(BaseModel):
     purchaseType: Literal["one_time"]
     amount: int
     currency: str
-    provider: Literal["youpi_pg"]
+    provider: Literal["direct_upi", "youpi_pg"]
     orderId: str | None = None
     transactionReference: str | None = None
     activatedAt: str | None = None

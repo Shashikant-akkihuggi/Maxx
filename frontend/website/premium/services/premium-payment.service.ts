@@ -18,12 +18,11 @@ import { getFirebaseAuth } from "@/lib/firebase";
  * Centralized Premium purchase service — the single place a Premium checkout is
  * initiated from, shared by every workspace type.
  *
- * Checkout is routed through the trusted MAX backend, which alone talks to YouPI-PG
- * and owns the payment record. The browser never sees merchant credentials or the
- * webhook secret, never chooses the amount, and never activates Premium: it only
- * receives a backend-generated ``checkoutUrl`` and reads its own verified payment
- * status back from the backend. The entitlement arrives separately via the
- * Firestore subscription listener once a verified settlement is activated.
+ * Checkout is routed through the trusted MAX backend, which owns the payment
+ * record and generates backend-configured Direct UPI payment instructions + QR.
+ * The browser never chooses the amount or activates Premium; entitlement arrives
+ * via the Firestore subscription listener only after trusted administrator
+ * verification against the receiving bank statement.
  */
 
 export interface PremiumPurchaseOffer {

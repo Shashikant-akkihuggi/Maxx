@@ -31,6 +31,10 @@ const NAVIGATION_ALIASES: ReadonlyArray<{
     moduleId: "ai-coach",
     aliases: ["ai productivity coach", "ai coach", "coach", "assistant"],
   },
+  {
+    moduleId: "advanced-ai",
+    aliases: ["advanced ai", "deep intelligence", "cross workspace ai"],
+  },
   { moduleId: "dashboard", aliases: ["dashboard", "home", "overview", "main", "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್", "ಡ್ಯಾಶ್ಬೋರ್ಡ್", "डैशबोर्ड", "होम"] },
 ];
 
@@ -88,7 +92,7 @@ export function resolveNavigationCommand(prompt: string): NavigationResolution {
     return {
       kind: "clarify",
       question:
-        "Which workspace module would you like to open? Available destinations: Dashboard, Tasks, Goals, Habits, Focus sessions, Calendar, Productivity analytics, or AI productivity coach.",
+        "Which workspace module would you like to open? Available destinations: Dashboard, Tasks, Goals, Habits, Focus sessions, Calendar, Productivity analytics, AI productivity coach, or Advanced AI.",
     };
   }
 
@@ -135,6 +139,6 @@ export function resolveNavigationCommand(prompt: string): NavigationResolution {
 
   return {
     kind: "clarify",
-    question: `"${cleaned}" is not a workspace module in MAX. You can open Dashboard, Tasks, Goals, Habits, Focus sessions, Calendar, Productivity analytics, or AI productivity coach.`,
+    question: `"${cleaned}" is not a workspace module in MAX. You can open Dashboard, Tasks, Goals, Habits, Focus sessions, Calendar, Productivity analytics, AI productivity coach, or Advanced AI.`,
   };
 }

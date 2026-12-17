@@ -725,6 +725,12 @@ service cloud.firestore {
       match /premium-activations/{activationId} {
         allow read, write: if false;
       }
+
+      // Personalized Advanced AI strategy history — server-managed via Admin SDK.
+      match /advanced-ai-recommendations/{recId} {
+        allow get, list: if isOwner(userId);
+        allow create, update, delete: if false;
+      }
     }
 
     // Cross-account settlement-reference (bank UTR) claims — server-only. These

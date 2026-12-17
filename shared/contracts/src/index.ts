@@ -474,3 +474,197 @@ export interface PremiumPaymentStatusResponse {
 export interface PremiumPaymentListResponse {
   payments: PremiumPaymentRecord[];
 }
+
+/** Response of `GET /advanced-ai/access`. */
+export interface AdvancedAiAccessResponse {
+  hasAccess: boolean;
+  plan: UserSubscription["plan"];
+  status: UserSubscription["status"];
+}
+
+export interface AdvancedAiTimePeriodMetric {
+  period: string;
+  label: string;
+  completedTasks: number;
+  completedHabits: number;
+  focusMinutes: number;
+}
+
+export interface AdvancedAiRecurringProblem {
+  id: string;
+  category: string;
+  title: string;
+  detail: string;
+  severity: "low" | "medium" | "high";
+}
+
+export interface AdvancedAiDeepIntelligence {
+  sufficientData: boolean;
+  sufficiencyNote: string;
+  dataSpanDays: number;
+  totalObservedRecords: number;
+  productivePeriods: AdvancedAiTimePeriodMetric[];
+  weekdayActivity: AdvancedAiTimePeriodMetric[];
+  mostProductiveWindow: string | null;
+  leastProductiveWindow: string | null;
+  bestWeekday: string | null;
+  recurringProblems: AdvancedAiRecurringProblem[];
+  narrative: string | null;
+}
+
+export interface AdvancedAiWorkspaceLoad {
+  workspaceId: string;
+  workspaceName: string;
+  kind: "prebuilt" | "custom";
+  status: string;
+  profiles: string[];
+  pendingItems: number;
+  overdueItems: number;
+  activeModulesCount: number;
+  loadScore: number;
+}
+
+export interface AdvancedAiScheduleConflict {
+  date: string;
+  severity: "medium" | "high";
+  reason: string;
+  involvedItems: string[];
+}
+
+export interface AdvancedAiCrossWorkspace {
+  workspaceCount: number;
+  activeWorkspaceCount: number;
+  sufficientMultiWorkspaceData: boolean;
+  summaryNote: string;
+  workspaces: AdvancedAiWorkspaceLoad[];
+  conflicts: AdvancedAiScheduleConflict[];
+  workloadRecommendations: string[];
+  narrative: string | null;
+}
+
+export interface AdvancedAiPlannedDayTask {
+  id: string;
+  title: string;
+  priority: string;
+  reason: string;
+}
+
+export interface AdvancedAiWeeklyDayPlan {
+  dateIso: string;
+  dayLabel: string;
+  focusRecommendation: string;
+  plannedTasks: AdvancedAiPlannedDayTask[];
+  existingEventsCount: number;
+  estimatedLoad: "light" | "balanced" | "heavy";
+}
+
+export interface AdvancedAiSuggestedMilestoneTask {
+  title: string;
+  priority: "low" | "medium" | "high" | "urgent";
+  dueDate: string | null;
+  goalId: string | null;
+  rationale: string;
+}
+
+export interface AdvancedAiGoalBreakdown {
+  goalId: string | null;
+  goalTitle: string;
+  suggestedMilestones: string[];
+  suggestedTasks: AdvancedAiSuggestedMilestoneTask[];
+}
+
+export interface AdvancedAiIntelligentPlanning {
+  weeklyStrategy: AdvancedAiWeeklyDayPlan[];
+  prioritizedQueue: Array<{
+    id: string;
+    title: string;
+    priority: string;
+    dueDate: string | null;
+    scoreReason: string;
+  }>;
+  goalBreakdown: AdvancedAiGoalBreakdown | null;
+  narrative: string | null;
+}
+
+export interface AdvancedAiPredictiveWarning {
+  level: "info" | "warning" | "critical";
+  title: string;
+  evidence: string;
+  recommendedAction: string;
+}
+
+export interface AdvancedAiPredictiveInsights {
+  sufficientHistory: boolean;
+  overdueCount: number;
+  averageDaysOverdue: number;
+  overdueTrendLabel: string;
+  upcoming7dDueCount: number;
+  weeklyCompletionVelocity: number | null;
+  workloadPressureLabel: "insufficient_data" | "low" | "moderate" | "high" | "overloaded";
+  workloadPressureExplanation: string;
+  scheduleConflicts: AdvancedAiScheduleConflict[];
+  warnings: AdvancedAiPredictiveWarning[];
+}
+
+export interface AdvancedAiStrategyBaseline {
+  pendingTasks: number;
+  overdueTasks: number;
+  habitConsistencyPercent: number;
+  weeklyFocusMinutes: number;
+}
+
+export interface AdvancedAiStrategyEvaluation {
+  outcome: "awaiting_more_data" | "improved" | "unchanged" | "declined";
+  summary: string;
+  evaluatedAt: string;
+  current: AdvancedAiStrategyBaseline;
+}
+
+export interface AdvancedAiStrategyRecord {
+  id: string;
+  title: string;
+  recommendation: string;
+  focusArea: string;
+  status: "active" | "applied" | "evaluated";
+  createdAt: string;
+  baseline: AdvancedAiStrategyBaseline;
+  evaluation: AdvancedAiStrategyEvaluation | null;
+}
+
+export interface AdvancedAiPersonalizedStrategy {
+  sufficientHistory: boolean;
+  summaryNote: string;
+  currentRecommendations: AdvancedAiStrategyRecord[];
+  effectivenessHistory: AdvancedAiStrategyRecord[];
+  narrative: string | null;
+}
+
+export interface AdvancedAiAnalysisRequest {
+  workspaceId: string;
+  todayIso: string;
+  prompt?: string;
+  focusGoalId?: string | null;
+  saveStrategySnapshot?: boolean;
+}
+
+export interface AdvancedAiAnalysisResponse {
+  generatedAt: string;
+  generatedWithAi: boolean;
+  model: string;
+  unavailableReason: string | null;
+  answer: string | null;
+  deepIntelligence: AdvancedAiDeepIntelligence;
+  crossWorkspace: AdvancedAiCrossWorkspace;
+  intelligentPlanning: AdvancedAiIntelligentPlanning;
+  predictiveInsights: AdvancedAiPredictiveInsights;
+  personalizedStrategy: AdvancedAiPersonalizedStrategy;
+}
+
+export interface AdvancedAiStrategyStatusRequest {
+  status: "applied" | "evaluated";
+  todayIso: string;
+}
+
+export interface AdvancedAiStrategyStatusResponse {
+  strategy: AdvancedAiStrategyRecord;
+}

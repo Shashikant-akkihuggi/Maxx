@@ -6,6 +6,7 @@ import { Button, Container, LoadingState } from "@max/ui";
 import { useRouter } from "@/app/use-router";
 import { ProtectedRoute, useAuth } from "@/authentication";
 import { AdminPaymentsPage, PremiumGate, PremiumPage, checkAdminAccess, usePremium } from "@/premium";
+import { AdvancedAiView, useAdvancedAi } from "@/workspace/advanced-ai";
 import { AiCoachView } from "@/workspace/ai-coach/components/AiCoachView";
 import { useAiCoach } from "@/workspace/ai-coach/hooks/useAiCoach";
 import { AnalyticsView } from "@/workspace/analytics/components/AnalyticsView";
@@ -100,6 +101,7 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
     if (
       activeWorkspace.kind === "custom" &&
       activeModule !== "dashboard" &&
+      activeModule !== "advanced-ai" &&
       activeModule !== PREMIUM_NAV_ID &&
       activeModule !== ADMIN_REVIEW_NAV_ID &&
       !activeWorkspace.enabledModules.includes(activeModule)
@@ -147,7 +149,8 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
                 | "focus"
                 | "calendar"
                 | "analytics"
-                | "ai-coach",
+                | "ai-coach"
+                | "advanced-ai",
             ).label;
 
   const taskState = useTasks(uid);
@@ -200,6 +203,13 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
         setMobileMenuOpen(false);
       },
     },
+  });
+
+  const advancedAiState = useAdvancedAi({
+    uid,
+    workspaceId: activeWorkspace.id,
+    enabled: isPremium && activeModule === "advanced-ai",
+    createTask: taskState.createTask,
   });
 
   const renderSpecializedModuleView = () => {
@@ -453,16 +463,32 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
                 onBackToDashboard={() => setActiveModule("dashboard")}
               />
             ) : activeModule === "ai-coach" ? (
+              <AiCoachView
+                coachState={coachState}
+                onBackToDashboard={() => setActiveModule("dashboard")}
+              />
+            ) : activeModule === "advanced-ai" ? (
               <PremiumGate
-                featureLabel="AI productivity coach"
+                featureLabel="Advanced AI"
+                description="Unlock deeper cross-workspace intelligence, historical pattern analysis, predictive workload warnings, weekly & milestone planning, and effectiveness-tracked strategy."
+                highlights={[
+                  "Deep Productivity Intelligence — analyze productive time windows & recurring bottlenecks",
+                  "Cross-Workspace Intelligence — inspect activity, conflicts & workload across every workspace",
+                  "Intelligent Planning — 7-day strategy & goal-to-milestone task breakdowns",
+                  "Predictive Insights — overdue risk trends, workload pressure & conflict alerts",
+                  "Personalized AI Strategy — baseline recommendations with real outcome tracking",
+                ]}
+                note="Everyday AI Productivity Coach remains included free for every authenticated user."
                 onUpgrade={() => {
                   setActiveCustomPageId(null);
                   setActiveModule(PREMIUM_NAV_ID);
                 }}
               >
-                <AiCoachView
-                  coachState={coachState}
+                <AdvancedAiView
+                  advancedState={advancedAiState}
+                  goals={goalState.goals}
                   onBackToDashboard={() => setActiveModule("dashboard")}
+                  onOpenBasicCoach={() => setActiveModule("ai-coach")}
                 />
               </PremiumGate>
             ) : activeModule === PREMIUM_NAV_ID ? (

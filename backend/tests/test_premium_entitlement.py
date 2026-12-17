@@ -54,7 +54,7 @@ class PremiumLogicTests(unittest.TestCase):
         self.assertEqual(baseline["purchaseType"], "one_time")
         self.assertEqual(baseline["amount"], 10000)
         self.assertEqual(baseline["currency"], "INR")
-        self.assertEqual(baseline["provider"], "youpi_pg")
+        self.assertEqual(baseline["provider"], "direct_upi")
         self.assertIsNone(baseline["orderId"])
         self.assertIsNone(baseline["activatedAt"])
 
@@ -93,7 +93,7 @@ class PremiumLogicTests(unittest.TestCase):
         self.assertEqual(payload["status"], "active")
         self.assertEqual(payload["amount"], 10000)
         self.assertEqual(payload["currency"], "INR")
-        self.assertEqual(payload["provider"], "youpi_pg")
+        self.assertEqual(payload["provider"], "direct_upi")
         self.assertEqual(payload["orderId"], "order-7")
         self.assertEqual(payload["transactionReference"], "txn-7")
         # Timestamps are added by the trusted writer, not the pure builder.
@@ -248,7 +248,7 @@ class PremiumApiTests(unittest.TestCase):
         self.assertEqual(body["outcome"], "activated")
         self.assertEqual(body["subscription"]["plan"], "premium")
         self.assertEqual(body["subscription"]["status"], "active")
-        self.assertEqual(body["subscription"]["provider"], "youpi_pg")
+        self.assertEqual(body["subscription"]["provider"], "direct_upi")
 
 
 if __name__ == "__main__":

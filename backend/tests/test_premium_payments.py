@@ -45,6 +45,7 @@ from services import (  # noqa: E402
     payment_config,
     premium_payment_service,
     premium_service,
+    upi_service,
     youpi_pg_service,
 )
 
@@ -213,6 +214,9 @@ class _FakeFirestoreClient:
 # ---------------------------------------------------------------------------
 
 _ENV_KEYS = (
+    "MAX_UPI_ENABLED",
+    "MAX_UPI_VPA",
+    "MAX_UPI_PAYEE_NAME",
     "YOU_PI_PG_BASE_URL",
     "YOU_PI_PG_MERCHANT_ID",
     "YOU_PI_PG_MERCHANT_API_KEY",
@@ -222,12 +226,15 @@ _ENV_KEYS = (
 )
 
 _TEST_CONFIG = {
+    "MAX_UPI_ENABLED": "true",
+    "MAX_UPI_VPA": "8310984372-3@ybl",
+    "MAX_UPI_PAYEE_NAME": "Shashi",
     "YOU_PI_PG_BASE_URL": "https://sandbox.youpi.test",
     "YOU_PI_PG_MERCHANT_ID": "merchant_test_123",
     "YOU_PI_PG_MERCHANT_API_KEY": "merchant-api-key-do-not-log",
     "YOU_PI_PG_WEBHOOK_SECRET": "webhook-secret-do-not-log",
     "YOU_PI_PG_WEBHOOK_URL": "https://api.max.test/premium/payments/webhook",
-    "YOU_PI_PG_ENABLED": "true",
+    "YOU_PI_PG_ENABLED": "false",
 }
 
 
@@ -431,27 +438,26 @@ class PaymentHelperTests(unittest.TestCase):
 class PaymentConfigTests(_EnvMixin):
     def test_integration_disabled_by_default(self) -> None:
         self.disable_payment_env()
-        self.assertFalse(payment_config.load_youpi_pg_config().enabled)
+        self.assertFalse(payment_config.load_direct_upi_config().enabled)
         self.assertFalse(payment_config.is_payment_integration_enabled())
         self.assertEqual(
-            payment_config.missing_payment_config(),
+            payment_config.missing_direct_upi_config(),
             [
-                "YOU_PI_PG_BASE_URL",
-                "YOU_PI_PG_MERCHANT_ID",
-                "YOU_PI_PG_MERCHANT_API_KEY",
-                "YOU_PI_PG_WEBHOOK_SECRET",
+                "MAX_UPI_VPA",
+                "MAX_UPI_PAYEE_NAME",
             ],
         )
 
-    def test_enabled_requires_complete_credentials(self) -> None:
+    def test_direct_upi_enabled_without_any_youpi_pg_credentials(self) -> None:
         self.disable_payment_env()
-        os.environ["YOU_PI_PG_ENABLED"] = "true"
-        # Enabled but no credentials -> still not active.
+        os.environ["MAX_UPI_ENABLED"] = "true"
+        # Enabled but VPA/payee missing -> still disabled.
         self.assertFalse(payment_config.is_payment_integration_enabled())
 
-        self.enable_payment_env()
+        os.environ["MAX_UPI_VPA"] = "8310984372-3@ybl"
+        os.environ["MAX_UPI_PAYEE_NAME"] = "Shashi"
         self.assertTrue(payment_config.is_payment_integration_enabled())
-        self.assertEqual(payment_config.missing_payment_config(), [])
+        self.assertEqual(payment_config.missing_direct_upi_config(), [])
 
     def test_startup_diagnostic_reports_ready_when_configured(self) -> None:
         self.enable_payment_env()
@@ -459,22 +465,16 @@ class PaymentConfigTests(_EnvMixin):
         self.assertTrue(diagnostic["enabled"])
         self.assertTrue(diagnostic["checkout_ready"])
         self.assertEqual(diagnostic["missing"], [])
+        self.assertEqual(diagnostic["mode"], "direct_upi")
 
     def test_startup_diagnostic_lists_missing_names_not_values(self) -> None:
         self.disable_payment_env()
-        os.environ["YOU_PI_PG_ENABLED"] = "true"
-        os.environ["YOU_PI_PG_BASE_URL"] = "https://sandbox.youpi.test"
+        os.environ["MAX_UPI_ENABLED"] = "true"
+        os.environ["MAX_UPI_VPA"] = "8310984372-3@ybl"
         diagnostic = payment_config.payment_startup_diagnostic()
         self.assertTrue(diagnostic["enabled"])
         self.assertFalse(diagnostic["checkout_ready"])
-        self.assertEqual(
-            diagnostic["missing"],
-            [
-                "YOU_PI_PG_MERCHANT_ID",
-                "YOU_PI_PG_MERCHANT_API_KEY",
-                "YOU_PI_PG_WEBHOOK_SECRET",
-            ],
-        )
+        self.assertEqual(diagnostic["missing"], ["MAX_UPI_PAYEE_NAME"])
 
     def test_startup_log_is_secret_free_and_reports_enabled(self) -> None:
         self.enable_payment_env()
@@ -487,12 +487,12 @@ class PaymentConfigTests(_EnvMixin):
 
     def test_startup_log_warns_when_enabled_but_unconfigured(self) -> None:
         self.disable_payment_env()
-        os.environ["YOU_PI_PG_ENABLED"] = "true"
+        os.environ["MAX_UPI_ENABLED"] = "true"
         with self.assertLogs("max.config", level="WARNING") as captured:
             payment_config.log_checkout_startup_status()
         joined = "\n".join(captured.output)
         self.assertIn("DISABLED", joined)
-        self.assertIn("YOU_PI_PG_MERCHANT_API_KEY", joined)
+        self.assertIn("MAX_UPI_VPA", joined)
 
     def test_create_payment_url_matches_documented_path(self) -> None:
         self.enable_payment_env()
@@ -558,10 +558,9 @@ class PaymentOrderApiTests(_EnvMixin):
         self.assertEqual(response.json()["detail"]["code"], "PAYMENT_INTEGRATION_DISABLED")
 
     def test_create_order_not_reached_when_only_partially_configured(self) -> None:
-        # Enabled but credentials missing -> still refused, and order creation
-        # is never reached (no Firestore write, no YouPI-PG call).
+        # Enabled but VPA/payee missing -> still refused, no Firestore write.
         self.disable_payment_env()
-        os.environ["YOU_PI_PG_ENABLED"] = "true"
+        os.environ["MAX_UPI_ENABLED"] = "true"
         response = self.client.post("/premium/payments/orders")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"]["code"], "PAYMENT_INTEGRATION_DISABLED")
@@ -626,20 +625,20 @@ class PaymentOrderApiTests(_EnvMixin):
         )
         self.assertEqual(self.captured[-1]["idempotency_key"], "client-key-1")
 
-    def test_create_order_maps_provider_failure(self) -> None:
+    def test_create_order_maps_storage_or_action_failure(self) -> None:
         self.enable_payment_env()
 
         def boom(**_kwargs: object) -> dict:
-            raise youpi_pg_service.YouPiPgError("down", code="PROVIDER_UNAVAILABLE")
+            raise premium_service.PremiumStorageUnavailable("storage unavailable")
 
         premium_payment_service.create_premium_order = boom  # type: ignore[assignment]
         response = self.client.post("/premium/payments/orders")
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()["detail"]["code"], "PROVIDER_UNAVAILABLE")
+        self.assertEqual(response.json()["detail"]["code"], "PREMIUM_STORAGE_UNAVAILABLE")
 
 
 # ===========================================================================
-# 4. Service-layer order creation (real logic over the Firestore double)
+# 4. Service-layer order creation (Direct UPI + QR, zero YouPI-PG calls)
 # ===========================================================================
 
 
@@ -657,26 +656,18 @@ class PaymentOrderServiceTests(_EnvMixin):
         self._original_client = premium_payment_service._get_firestore_client
         premium_payment_service._get_firestore_client = lambda: self.fake_client  # type: ignore[assignment]
 
-        self.gateway_calls: list[dict] = []
         self._original_gateway = youpi_pg_service.create_payment_order
+        self._original_gateway_utr = youpi_pg_service.submit_manual_utr
 
-        def fake_gateway(**kwargs: object) -> dict:
-            self.gateway_calls.append(kwargs)
-            return {
-                "paymentId": "pay_123",
-                "orderId": kwargs["order_id"],
-                "amount": "100.00",
-                "amountPaise": 10000,
-                "currency": "INR",
-                "status": "INITIATED",
-                "queuePosition": 0,
-                "checkoutUrl": "https://sandbox.youpi.test/checkout/pay_123",
-            }
+        def forbid_youpi_pg(*_args: object, **_kwargs: object) -> dict:
+            raise AssertionError("Direct UPI checkout must NEVER call YouPI-PG")
 
-        youpi_pg_service.create_payment_order = fake_gateway  # type: ignore[assignment]
+        youpi_pg_service.create_payment_order = forbid_youpi_pg  # type: ignore[assignment]
+        youpi_pg_service.submit_manual_utr = forbid_youpi_pg  # type: ignore[assignment]
 
     def tearDown(self) -> None:
         youpi_pg_service.create_payment_order = self._original_gateway  # type: ignore[assignment]
+        youpi_pg_service.submit_manual_utr = self._original_gateway_utr  # type: ignore[assignment]
         premium_payment_service._get_firestore_client = self._original_client  # type: ignore[assignment]
         for name, module in self._saved_modules.items():
             if module is None:
@@ -688,14 +679,38 @@ class PaymentOrderServiceTests(_EnvMixin):
     def _record(self, uid: str, order_id: str) -> dict:
         return self.fake_client._store[("users", uid, "premium-payments", order_id)]
 
-    def test_order_uses_canonical_amount_and_currency(self) -> None:
+    def test_order_uses_canonical_amount_currency_and_direct_upi_without_youpi_pg(self) -> None:
         result = premium_payment_service.create_premium_order(uid="user-a")
         self.assertEqual(result["amountPaise"], 10000)
         self.assertEqual(result["currency"], "INR")
-        self.assertEqual(result["provider"], "youpi_pg")
-        # The gateway receives exactly ₹100.00 and INR.
-        self.assertEqual(self.gateway_calls[0]["amount_paise"], 10000)
-        self.assertEqual(self.gateway_calls[0]["currency"], "INR")
+        self.assertEqual(result["provider"], "direct_upi")
+        self.assertEqual(result["status"], "INITIATED")
+        self.assertIsNone(result["checkoutUrl"])
+
+        instructions = result["paymentInstructions"]
+        self.assertEqual(instructions["payeeVpa"], "8310984372-3@ybl")
+        self.assertEqual(instructions["payeeName"], "Shashi")
+        self.assertEqual(instructions["amount"], "100.00")
+        self.assertEqual(instructions["currency"], "INR")
+        expected_uri = (
+            f"upi://pay?pa=8310984372-3@ybl&pn=Shashi&am=100.00&cu=INR&tn={result['orderId']}"
+        )
+        self.assertEqual(instructions["upiUri"], expected_uri)
+        self.assertIn("<svg", instructions["qrSvg"])
+        self.assertIn("<path", instructions["qrSvg"])
+
+    def test_upi_uri_properly_url_encodes_payee_and_reference(self) -> None:
+        uri = upi_service.build_upi_payment_uri(
+            payee_vpa="8310984372-3@ybl",
+            payee_name="Shashi & Co",
+            amount_paise=10000,
+            currency="INR",
+            order_id="MAXPREM-123 ABC",
+        )
+        self.assertEqual(
+            uri,
+            "upi://pay?pa=8310984372-3@ybl&pn=Shashi%20%26%20Co&am=100.00&cu=INR&tn=MAXPREM-123%20ABC",
+        )
 
     def test_order_id_is_unique_and_unpredictable(self) -> None:
         first = premium_payment_service.create_premium_order(uid="user-a")["orderId"]
@@ -708,9 +723,11 @@ class PaymentOrderServiceTests(_EnvMixin):
         result = premium_payment_service.create_premium_order(uid="user-a")
         record = self._record("user-a", result["orderId"])
         self.assertEqual(record["uid"], "user-a")
-        self.assertEqual(record["paymentId"], "pay_123")
+        self.assertIsNone(record["paymentId"])
         self.assertEqual(record["amountPaise"], 10000)
         self.assertEqual(record["currency"], "INR")
+        self.assertEqual(record["provider"], "direct_upi")
+        self.assertEqual(record["paymentMethod"], "DIRECT_UPI")
         self.assertEqual(record["status"], "INITIATED")
         self.assertEqual(record["settlementStatus"], "NOT_RECONCILED")
         self.assertIn("createdAt", record)
@@ -720,24 +737,24 @@ class PaymentOrderServiceTests(_EnvMixin):
         first = premium_payment_service.create_premium_order(uid="user-a", idempotency_key="k1")
         second = premium_payment_service.create_premium_order(uid="user-a", idempotency_key="k1")
         self.assertEqual(first["orderId"], second["orderId"])
-        # Only one gateway call: the duplicate never created a second payment.
-        self.assertEqual(len(self.gateway_calls), 1)
-
-    def test_provider_failure_marks_order_failed_and_raises(self) -> None:
-        def boom(**_kwargs: object) -> dict:
-            raise youpi_pg_service.YouPiPgError("unreachable", code="PROVIDER_UNAVAILABLE")
-
-        youpi_pg_service.create_payment_order = boom  # type: ignore[assignment]
-        with self.assertRaises(youpi_pg_service.YouPiPgError):
-            premium_payment_service.create_premium_order(uid="user-a")
-        # The order record exists but is explicitly FAILED, never silently accepted.
         orders = [
             data
             for path, data in self.fake_client._store.items()
             if path[:3] == ("users", "user-a", "premium-payments")
         ]
         self.assertEqual(len(orders), 1)
-        self.assertEqual(orders[0]["status"], "FAILED")
+
+    def test_missing_direct_upi_config_raises_disabled_and_persists_nothing(self) -> None:
+        self.disable_payment_env()
+        with self.assertRaises(premium_payment_service.PaymentActionError) as ctx:
+            premium_payment_service.create_premium_order(uid="user-a")
+        self.assertEqual(ctx.exception.code, "PAYMENT_INTEGRATION_DISABLED")
+        orders = [
+            data
+            for path, data in self.fake_client._store.items()
+            if path[:3] == ("users", "user-a", "premium-payments")
+        ]
+        self.assertEqual(orders, [])
 
 
 # ===========================================================================
@@ -1075,6 +1092,7 @@ class WebhookServiceTests(_EnvMixin):
 
     def test_webhook_rejects_payment_id_mismatch(self) -> None:
         order_id = self._new_order()
+        self.fake_client._store[("users", "user-a", "premium-payments", order_id)]["paymentId"] = "pay_123"
         with self.assertRaises(premium_payment_service.PaymentValidationError) as ctx:
             premium_payment_service.record_webhook_event(
                 event="OBSERVED_SUCCESS",
@@ -1558,44 +1576,12 @@ class ManualUpiAndAdminVerificationTests(_EnvMixin):
 
         self._orig_create = youpi_pg_service.create_payment_order
         self._orig_utr = youpi_pg_service.submit_manual_utr
-        self._submitted_utrs: set[str] = set()
-        self._counter = 0
 
-        def fake_create(**kwargs: object) -> dict:
-            self._counter += 1
-            return {
-                "paymentId": f"pay_manual_{self._counter}",
-                "orderId": kwargs["order_id"],
-                "amount": "100.00",
-                "amountPaise": 10000,
-                "currency": "INR",
-                "method": "MANUAL_UPI",
-                "status": "ACTIVE",
-                "checkoutUrl": f"http://localhost:7000/checkout/pay_manual_{self._counter}",
-                "paymentInstructions": {
-                    "payeeVpa": "merchant@upi",
-                    "payeeName": "YOUPI Demo Store",
-                    "upiUri": f"upi://pay?pa=merchant@upi&am=100.00&tn={kwargs['order_id']}",
-                    "qrSvg": "<svg></svg>",
-                    "amount": "100.00",
-                    "currency": "INR",
-                },
-            }
+        def forbid_youpi_pg(*_args: object, **_kwargs: object) -> dict:
+            raise AssertionError("Direct UPI checkout must NEVER call YouPI-PG")
 
-        def fake_utr(*, payment_id: str, utr: str, config: object | None = None) -> dict:
-            if utr in self._submitted_utrs:
-                raise youpi_pg_service.YouPiPgError(
-                    "Duplicate UTR", code="DUPLICATE_UTR", status_code=409
-                )
-            self._submitted_utrs.add(utr)
-            return {
-                "paymentId": payment_id,
-                "status": "PENDING_VERIFICATION",
-                "customerUtr": utr,
-            }
-
-        youpi_pg_service.create_payment_order = fake_create  # type: ignore[assignment]
-        youpi_pg_service.submit_manual_utr = fake_utr  # type: ignore[assignment]
+        youpi_pg_service.create_payment_order = forbid_youpi_pg  # type: ignore[assignment]
+        youpi_pg_service.submit_manual_utr = forbid_youpi_pg  # type: ignore[assignment]
 
         self.client = TestClient(app)
 
@@ -1618,8 +1604,17 @@ class ManualUpiAndAdminVerificationTests(_EnvMixin):
         res = self.client.post("/premium/payments/orders")
         self.assertEqual(res.status_code, 201)
         body = res.json()
-        self.assertEqual(body["status"], "ACTIVE")
-        self.assertEqual(body["paymentInstructions"]["payeeVpa"], "merchant@upi")
+        self.assertEqual(body["status"], "INITIATED")
+        self.assertEqual(body["provider"], "direct_upi")
+        self.assertEqual(body["amountPaise"], 10000)
+        self.assertEqual(body["currency"], "INR")
+        self.assertEqual(body["paymentInstructions"]["payeeVpa"], "8310984372-3@ybl")
+        self.assertEqual(body["paymentInstructions"]["payeeName"], "Shashi")
+        self.assertEqual(
+            body["paymentInstructions"]["upiUri"],
+            f"upi://pay?pa=8310984372-3@ybl&pn=Shashi&am=100.00&cu=INR&tn={body['orderId']}",
+        )
+        self.assertIn("<svg", body["paymentInstructions"]["qrSvg"])
         return str(body["orderId"])
 
     def test_valid_utr_submission_enters_pending_admin_without_activating_premium(self) -> None:
@@ -1646,7 +1641,7 @@ class ManualUpiAndAdminVerificationTests(_EnvMixin):
             )
             self.assertIn(res.status_code, (400, 422))
         stored = self.fake_client._store[("users", "user-1", "premium-payments", order_id)]
-        self.assertEqual(stored["status"], "ACTIVE")
+        self.assertEqual(stored["status"], "INITIATED")
 
     def test_duplicate_utr_within_same_account_is_rejected(self) -> None:
         order_1 = self._create_order_as("user-1")

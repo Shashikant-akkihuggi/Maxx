@@ -208,6 +208,8 @@ export function WorkspaceDashboard({
         return coachState.backendReachable && coachState.modelStatus?.available
           ? "Model ready"
           : "Grounded";
+      case "advanced-ai":
+        return "Premium";
       default: {
         const count = workspaceItems.filter((item) => item.moduleId === id).length;
         return `${count} ${count === 1 ? "entry" : "entries"}`;
