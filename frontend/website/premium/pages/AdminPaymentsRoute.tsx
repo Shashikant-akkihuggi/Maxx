@@ -217,10 +217,10 @@ function AdminPaymentsGuard() {
   );
 }
 
-/** Protected `/admin/payments` route enforcing Firebase Auth + backend admin role verification. */
+/** Protected `/admin/payments` route enforcing Firebase Auth, verified email, and admin role. */
 export function AdminPaymentsRoute() {
   return (
-    <ProtectedRoute>
+    <ProtectedRoute requireVerifiedEmail>
       <AdminPaymentsGuard />
     </ProtectedRoute>
   );

@@ -595,6 +595,47 @@ class ProtectedRouteTests(_AuthFixtureCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["payment"]["orderId"], "ORDER-A")
 
+    def test_unverified_password_user_is_blocked_with_403_email_not_verified(self) -> None:
+        self.use_claims(
+            uid="pw-unverified",
+            sub="pw-unverified",
+            email="unverified@example.com",
+            email_verified=False,
+            firebase={"sign_in_provider": "password"},
+        )
+        res = self.client.get(
+            "/premium/entitlement", headers={"Authorization": "Bearer good-token"}
+        )
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.json()["detail"]["code"], "EMAIL_NOT_VERIFIED")
+
+        admin_access = self.client.get(
+            "/premium/admin/access", headers={"Authorization": "Bearer good-token"}
+        )
+        self.assertEqual(admin_access.status_code, 200)
+        self.assertFalse(admin_access.json()["isAdmin"])
+
+    def test_verified_password_and_google_users_pass_verification_boundary(self) -> None:
+        self.use_claims(
+            uid="pw-verified",
+            sub="pw-verified",
+            email="verified@example.com",
+            email_verified=True,
+            firebase={"sign_in_provider": "password"},
+        )
+        identity = firebase_auth.require_firebase_claims("Bearer good-token")
+        self.assertEqual(identity["uid"], "pw-verified")
+
+        self.use_claims(
+            uid="google-user",
+            sub="google-user",
+            email="google@example.com",
+            email_verified=False,
+            firebase={"sign_in_provider": "google.com"},
+        )
+        google_identity = firebase_auth.require_firebase_claims("Bearer good-token")
+        self.assertEqual(google_identity["uid"], "google-user")
+
 
 if __name__ == "__main__":
     unittest.main()

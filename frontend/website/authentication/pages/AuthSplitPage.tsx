@@ -50,15 +50,17 @@ export function AuthSplitPage({ mode }: AuthSplitPageProps) {
   };
 
   useEffect(() => {
-    if (status !== "authenticated" || !user) return;
+    // Wait until active signUpWithEmail / signInWithEmail completes (isBusy === false)
+    // so updateProfile and sendEmailVerification finish before navigating away.
+    if (isBusy || status !== "authenticated" || !user) return;
     if (!user.emailVerified && user.providerIds.includes("password")) {
       navigate("/verify-email", { replace: true });
     } else {
       navigate("/app", { replace: true });
     }
-  }, [status, user, navigate]);
+  }, [isBusy, status, user, navigate]);
 
-  if (status === "loading" || status === "authenticated") {
+  if (status === "loading" || (!isBusy && status === "authenticated")) {
     return (
       <div className="min-h-screen bg-[#171717] text-[#F5F3EF]">
         <SpeederLoader
@@ -144,8 +146,12 @@ export function AuthSplitPage({ mode }: AuthSplitPageProps) {
                 isBusy={isBusy}
                 onSwitchToLogin={() => navigate("/login")}
                 onEmailSignup={async (input) => {
-                  await signUpWithEmail(input);
-                  navigate("/verify-email", { replace: true });
+                  const res = await signUpWithEmail(input);
+                  if (!res.user.emailVerified && res.user.providerIds.includes("password")) {
+                    navigate("/verify-email", { replace: true });
+                  } else {
+                    navigate("/app", { replace: true });
+                  }
                 }}
                 onGoogleSignup={async () => {
                   const result = await signInWithGoogle();

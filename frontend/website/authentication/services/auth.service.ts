@@ -1,5 +1,6 @@
 import { FirebaseError } from "firebase/app";
 import {
+  type ActionCodeSettings,
   GoogleAuthProvider,
   browserLocalPersistence,
   createUserWithEmailAndPassword,
@@ -122,6 +123,20 @@ export function mapFirebaseAuthError(error: unknown): AuthErrorInfo {
           code: error.code,
           message: "Please sign in again before completing this action.",
         };
+      case "auth/unauthorized-continue-uri":
+      case "auth/invalid-continue-uri":
+      case "auth/missing-continue-uri":
+        return {
+          code: error.code,
+          message:
+            "Verification link redirect URL is not authorized in Firebase Authentication. Add this host under Authorized domains in Firebase Console.",
+        };
+      case "auth/quota-exceeded":
+        return {
+          code: error.code,
+          message:
+            "Firebase email verification quota has been reached. Try again later or configure a custom SMTP sender in Firebase Console.",
+        };
       default:
         return {
           code: error.code,
@@ -146,12 +161,34 @@ export function subscribeToAuthState(
   return onAuthStateChanged(auth, callback, onError);
 }
 
+/**
+ * Build `ActionCodeSettings` so clicking the Firebase email verification link
+ * returns the user to MAX's `/verify-email` route instead of stopping on Firebase's
+ * generic hosted page. Normalizes loopback IP `127.0.0.1` -> `localhost` because
+ * Firebase's default authorized domains allow `localhost`.
+ */
+export function buildVerificationActionCodeSettings(): ActionCodeSettings | undefined {
+  if (typeof window === "undefined" || !window.location?.origin) return undefined;
+  try {
+    const url = new URL("/verify-email", window.location.origin);
+    if (url.hostname === "127.0.0.1" || url.hostname === "0.0.0.0") {
+      url.hostname = "localhost";
+    }
+    return {
+      url: url.toString(),
+      handleCodeInApp: false,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Register a new account with email & password and trigger email verification. */
 export async function registerWithEmail({
   displayName,
   email,
   password,
-}: SignUpInput): Promise<{ user: User; verificationSent: boolean }> {
+}: SignUpInput): Promise<{ user: User; verificationSent: boolean; verificationError: string | null }> {
   await ensurePersistence();
   const auth = getFirebaseAuth();
   const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
@@ -161,16 +198,20 @@ export async function registerWithEmail({
     await updateProfile(credential.user, { displayName: trimmedName });
   }
 
+  const targetUser = auth.currentUser ?? credential.user;
   let verificationSent = false;
+  let verificationError: string | null = null;
   try {
-    await sendEmailVerification(credential.user);
+    await sendEmailVerification(targetUser, buildVerificationActionCodeSettings());
     verificationSent = true;
-  } catch {
-    // Allow user to reach /verify-email and retry sending even if initial send throttles.
+  } catch (err) {
+    // User account is now created; surface the exact Firebase delivery failure honestly
+    // on /verify-email instead of pretending an email was sent.
     verificationSent = false;
+    verificationError = mapFirebaseAuthError(err).message;
   }
 
-  return { user: credential.user, verificationSent };
+  return { user: targetUser, verificationSent, verificationError };
 }
 
 /** Sign in an existing user with email and password. */
@@ -203,14 +244,18 @@ export async function sendCurrentUserVerificationEmail(): Promise<void> {
   if (!auth.currentUser) {
     throw new Error("No signed-in user available for verification.");
   }
-  await sendEmailVerification(auth.currentUser);
+  await sendEmailVerification(auth.currentUser, buildVerificationActionCodeSettings());
 }
 
-/** Reload the current Firebase user record to inspect updated `emailVerified` state. */
+/** Reload the current Firebase user record and force-refresh the ID token when verified. */
 export async function refreshCurrentUser(): Promise<User | null> {
   const auth = getFirebaseAuth();
   if (!auth.currentUser) return null;
   await reload(auth.currentUser);
+  if (auth.currentUser.emailVerified) {
+    // Force-refresh ID token so backend API calls immediately receive `email_verified: true`.
+    await auth.currentUser.getIdToken(true);
+  }
   return auth.currentUser;
 }
 

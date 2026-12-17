@@ -9,6 +9,7 @@ import {
   loginWithEmail,
   loginWithGoogle,
   logoutCurrentUser,
+  mapFirebaseAuthError,
   refreshCurrentUser,
   registerWithEmail,
   sendCurrentUserVerificationEmail,
@@ -26,7 +27,15 @@ import type {
   SignUpInput,
   SignUpResult,
   UserProfile,
+  VerificationDeliveryState,
 } from "@/authentication/types/auth.types";
+
+const INITIAL_VERIFICATION_DELIVERY: VerificationDeliveryState = {
+  sent: false,
+  email: null,
+  error: null,
+  lastSentAtMs: null,
+};
 
 export interface AuthProviderProps {
   children: ReactNode;
@@ -42,6 +51,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
+  const [verificationDelivery, setVerificationDelivery] = useState<VerificationDeliveryState>(
+    INITIAL_VERIFICATION_DELIVERY,
+  );
   const activeUidRef = useRef<string | null>(null);
 
   const runBusy = useCallback(async <T,>(task: () => Promise<T>): Promise<T> => {
@@ -99,6 +111,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         if (!mounted) return;
         setUser(null);
         setProfile(null);
+        setVerificationDelivery(INITIAL_VERIFICATION_DELIVERY);
         setStatus("unauthenticated");
       },
     );
@@ -112,7 +125,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const signUpWithEmail = useCallback(
     (input: SignUpInput): Promise<SignUpResult> =>
       runBusy(async () => {
-        const { user: firebaseUser, verificationSent } = await registerWithEmail(input);
+        const {
+          user: firebaseUser,
+          verificationSent,
+          verificationError,
+        } = await registerWithEmail(input);
         let ensuredProfile: UserProfile | null = null;
         try {
           ensuredProfile = await ensureUserProfile(firebaseUser, {
@@ -122,10 +139,21 @@ export function AuthProvider({ children }: AuthProviderProps) {
           ensuredProfile = null;
         }
         const mapped = toAuthUser(firebaseUser);
+        setVerificationDelivery({
+          sent: verificationSent,
+          email: mapped.email,
+          error: verificationError,
+          lastSentAtMs: verificationSent ? Date.now() : null,
+        });
         setUser(mapped);
         setProfile(ensuredProfile);
         setStatus("authenticated");
-        return { user: mapped, profile: ensuredProfile, verificationSent };
+        return {
+          user: mapped,
+          profile: ensuredProfile,
+          verificationSent,
+          verificationError,
+        };
       }),
     [runBusy],
   );
@@ -174,8 +202,28 @@ export function AuthProvider({ children }: AuthProviderProps) {
   );
 
   const resendVerificationEmail = useCallback(
-    (): Promise<void> => runBusy(() => sendCurrentUserVerificationEmail()),
-    [runBusy],
+    (): Promise<void> =>
+      runBusy(async () => {
+        try {
+          await sendCurrentUserVerificationEmail();
+          setVerificationDelivery((prev) => ({
+            sent: true,
+            email: user?.email ?? prev.email,
+            error: null,
+            lastSentAtMs: Date.now(),
+          }));
+        } catch (error) {
+          const msg = mapFirebaseAuthError(error).message;
+          setVerificationDelivery((prev) => ({
+            sent: false,
+            email: user?.email ?? prev.email,
+            error: msg,
+            lastSentAtMs: prev.lastSentAtMs,
+          }));
+          throw error;
+        }
+      }),
+    [runBusy, user?.email],
   );
 
   const reloadSession = useCallback(
@@ -203,6 +251,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         activeUidRef.current = null;
         setUser(null);
         setProfile(null);
+        setVerificationDelivery(INITIAL_VERIFICATION_DELIVERY);
         setStatus("unauthenticated");
       }),
     [runBusy],
@@ -214,6 +263,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       user,
       profile,
       isBusy: pendingCount > 0,
+      verificationDelivery,
       signUpWithEmail,
       signInWithEmail,
       signInWithGoogle,
@@ -227,6 +277,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       user,
       profile,
       pendingCount,
+      verificationDelivery,
       signUpWithEmail,
       signInWithEmail,
       signInWithGoogle,

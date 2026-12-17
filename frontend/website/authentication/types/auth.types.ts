@@ -57,6 +57,14 @@ export interface SignUpResult {
   user: AuthUser;
   profile: UserProfile | null;
   verificationSent: boolean;
+  verificationError?: string | null;
+}
+
+export interface VerificationDeliveryState {
+  sent: boolean;
+  email: string | null;
+  error: string | null;
+  lastSentAtMs: number | null;
 }
 
 export interface AuthActionResult {
@@ -69,6 +77,7 @@ export interface AuthContextValue {
   user: AuthUser | null;
   profile: UserProfile | null;
   isBusy: boolean;
+  verificationDelivery: VerificationDeliveryState;
   signUpWithEmail: (input: SignUpInput) => Promise<SignUpResult>;
   signInWithEmail: (input: SignInInput) => Promise<AuthActionResult>;
   signInWithGoogle: () => Promise<AuthActionResult | null>;

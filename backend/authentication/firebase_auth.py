@@ -272,6 +272,26 @@ def _identity_from_claims(claims: dict[str, Any]) -> dict[str, Any]:
     return {"uid": str(uid), "displayName": display_name, "email": email}
 
 
+def _require_verified_email_claims(claims: dict[str, Any]) -> None:
+    """Reject unverified email/password Firebase ID tokens while allowing verified & OAuth users.
+
+    Google sign-in and verified password users hold ``email_verified=True`` (or non-password
+    ``firebase.sign_in_provider``). Only unverified ``password`` tokens are blocked (403).
+    """
+    email_verified = claims.get("email_verified")
+    fb_meta = claims.get("firebase")
+    provider = fb_meta.get("sign_in_provider") if isinstance(fb_meta, dict) else None
+    if email_verified is False and (provider is None or provider == "password"):
+        logger.warning("unverified password account rejected uid=%s", claims.get("uid") or claims.get("sub"))
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "EMAIL_NOT_VERIFIED",
+                "message": "Verify your email address before accessing MAX workspace features.",
+            },
+        )
+
+
 def require_firebase_claims(
     authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
@@ -279,10 +299,12 @@ def require_firebase_claims(
 
     Returns ``{"uid", "displayName", "email"}`` derived exclusively from the
     **verified** token — never from the request body. Raises ``401`` for an
-    invalid/expired/revoked/wrong-project token and ``503`` (fail closed) when
-    verification cannot be performed.
+    invalid/expired/revoked/wrong-project token, ``403`` for an unverified
+    email/password account, and ``503`` (fail closed) when verification cannot
+    be performed.
     """
     claims = _verify_bearer_claims(authorization)
+    _require_verified_email_claims(claims)
     return _identity_from_claims(claims)
 
 
@@ -343,6 +365,11 @@ def check_bearer_admin_status(authorization: str | None) -> dict[str, Any]:
     """Verify Bearer identity and return ``{"uid", "displayName", "email", "isAdmin"}``."""
     claims = _verify_bearer_claims(authorization)
     identity = _identity_from_claims(claims)
+    email_verified = claims.get("email_verified")
+    fb_meta = claims.get("firebase")
+    provider = fb_meta.get("sign_in_provider") if isinstance(fb_meta, dict) else None
+    if email_verified is False and (provider is None or provider == "password"):
+        return {**identity, "isAdmin": False}
     return {
         **identity,
         "isAdmin": is_admin_identity(identity["uid"], claims),
@@ -353,8 +380,10 @@ def require_admin_user(
     authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
     """Fail-closed admin guard backed by verified Firebase claims and server-only role stores."""
-    identity = check_bearer_admin_status(authorization)
-    if not identity["isAdmin"]:
+    claims = _verify_bearer_claims(authorization)
+    _require_verified_email_claims(claims)
+    identity = _identity_from_claims(claims)
+    if not is_admin_identity(identity["uid"], claims):
         logger.warning("admin access denied uid=%s", identity["uid"])
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
