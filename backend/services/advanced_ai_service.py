@@ -13,15 +13,20 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from services import premium_service
+from services import ai_engine_client, premium_service
 
 _AI_ENGINE_ROOT = Path(__file__).resolve().parents[2] / "ai-engine"
-if str(_AI_ENGINE_ROOT) not in sys.path:
+if _AI_ENGINE_ROOT.is_dir() and str(_AI_ENGINE_ROOT) not in sys.path:
     sys.path.insert(0, str(_AI_ENGINE_ROOT))
 
-from analysis.advanced_analyzer import evaluate_strategy_effectiveness  # noqa: E402
-from analysis.productivity_analyzer import analyze_productivity_snapshot  # noqa: E402
-from recommendations.advanced_engine import generate_advanced_ai_report  # noqa: E402
+try:
+    from analysis.advanced_analyzer import evaluate_strategy_effectiveness
+    from analysis.productivity_analyzer import analyze_productivity_snapshot
+    from recommendations.advanced_engine import generate_advanced_ai_report
+except ImportError:  # Isolated Vercel backend service without bundled `ai-engine/` directory
+    evaluate_strategy_effectiveness = None  # type: ignore[assignment]
+    analyze_productivity_snapshot = None  # type: ignore[assignment]
+    generate_advanced_ai_report = None  # type: ignore[assignment]
 
 ADVANCED_AI_RECOMMENDATIONS_SUBCOLLECTION = "advanced-ai-recommendations"
 
@@ -264,18 +269,40 @@ def run_advanced_ai_for_user(
     data = load_user_workspace_bundle(client, uid, today_iso)
     now_iso = datetime.now(UTC).isoformat()
 
-    report = generate_advanced_ai_report(
-        snapshot=data["snapshot"],
-        workspaces=data["workspaces"],
-        workspace_items=data["workspace_items"],
-        habit_completions=data["habit_completions"],
-        strategy_history=data["strategy_history"],
-        today_iso=today_iso,
-        now_iso=now_iso,
-        user_prompt=user_prompt,
-        focus_goal_id=focus_goal_id,
-        user_context=user_context,
-    )
+    if ai_engine_client.get_ai_engine_url():
+        report = dict(
+            ai_engine_client.request_json(
+                "POST",
+                "/advanced/report",
+                {
+                    "snapshot": data["snapshot"],
+                    "workspaces": data["workspaces"],
+                    "workspaceItems": data["workspace_items"],
+                    "habitCompletions": data["habit_completions"],
+                    "strategyHistory": data["strategy_history"],
+                    "todayIso": today_iso,
+                    "nowIso": now_iso,
+                    "userPrompt": user_prompt,
+                    "focusGoalId": focus_goal_id,
+                    "userContext": user_context,
+                },
+            )
+        )
+    elif generate_advanced_ai_report is not None:
+        report = generate_advanced_ai_report(
+            snapshot=data["snapshot"],
+            workspaces=data["workspaces"],
+            workspace_items=data["workspace_items"],
+            habit_completions=data["habit_completions"],
+            strategy_history=data["strategy_history"],
+            today_iso=today_iso,
+            now_iso=now_iso,
+            user_prompt=user_prompt,
+            focus_goal_id=focus_goal_id,
+            user_context=user_context,
+        )
+    else:
+        raise RuntimeError("AI Engine is not available (AI_ENGINE_URL unset and no local ai-engine package).")
 
     if save_strategy_snapshot:
         _persist_new_recommendations(
@@ -309,20 +336,34 @@ def update_strategy_status(
 
     record = {"id": snap.id, **(snap.to_dict() or {})}
     bundle = load_user_workspace_bundle(client, uid, today_iso)
-    observed = analyze_productivity_snapshot(bundle["snapshot"], today_iso)
-    now_iso = datetime.now(UTC).isoformat()
-
-    current_baseline = {
-        "pendingTasks": int(observed.get("pendingTasks") or 0),
-        "overdueTasks": int(observed.get("overdueTasks") or 0),
-        "habitConsistencyPercent": int(observed.get("habitConsistencyPercent") or 0),
-        "weeklyFocusMinutes": int(observed.get("weeklyFocusMinutes") or 0),
-    }
-    evaluation = evaluate_strategy_effectiveness(
-        record,
-        current_baseline=current_baseline,
-        now_iso=now_iso,
-    )
+    if ai_engine_client.get_ai_engine_url():
+        evaluation = dict(
+            ai_engine_client.request_json(
+                "POST",
+                "/advanced/evaluate-strategy",
+                {
+                    "record": record,
+                    "snapshot": bundle["snapshot"],
+                    "todayIso": today_iso,
+                    "nowIso": now_iso,
+                },
+            )
+        )
+    elif analyze_productivity_snapshot is not None and evaluate_strategy_effectiveness is not None:
+        observed = analyze_productivity_snapshot(bundle["snapshot"], today_iso)
+        current_baseline = {
+            "pendingTasks": int(observed.get("pendingTasks") or 0),
+            "overdueTasks": int(observed.get("overdueTasks") or 0),
+            "habitConsistencyPercent": int(observed.get("habitConsistencyPercent") or 0),
+            "weeklyFocusMinutes": int(observed.get("weeklyFocusMinutes") or 0),
+        }
+        evaluation = evaluate_strategy_effectiveness(
+            record,
+            current_baseline=current_baseline,
+            now_iso=now_iso,
+        )
+    else:
+        raise RuntimeError("AI Engine is not available (AI_ENGINE_URL unset and no local ai-engine package).")
     updated = {
         **record,
         "status": "evaluated" if new_status == "evaluated" else "applied",

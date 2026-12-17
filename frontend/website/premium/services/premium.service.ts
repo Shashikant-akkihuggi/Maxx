@@ -7,18 +7,13 @@ import {
 } from "@max/types";
 import { doc, getDoc, onSnapshot } from "firebase/firestore";
 
+import { getBackendBaseUrl } from "@/lib/api-base";
 import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase";
 
 const USERS_COLLECTION = "users";
 const SUBSCRIPTION_SUBCOLLECTION = "subscription";
 const CURRENT_SUBSCRIPTION_DOC_ID = "current";
 
-function getBackendBaseUrl(): string {
-  const raw = import.meta.env.VITE_API_BASE_URL;
-  return typeof raw === "string" && raw.trim().length > 0
-    ? raw.trim().replace(/\/+$/, "")
-    : "http://localhost:8000";
-}
 
 /**
  * Read-only client access to the user-level Premium entitlement at

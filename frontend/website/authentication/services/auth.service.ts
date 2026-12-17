@@ -16,6 +16,7 @@ import {
 } from "firebase/auth";
 import type { Unsubscribe, User } from "firebase/auth";
 
+import { getBackendBaseUrl } from "@/lib/api-base";
 import { FirebaseConfigError, getFirebaseAuth } from "@/lib/firebase";
 
 import type {
@@ -26,12 +27,6 @@ import type {
   SignUpInput,
 } from "@/authentication/types/auth.types";
 
-function getBackendBaseUrl(): string {
-  const raw = import.meta.env.VITE_API_BASE_URL;
-  return typeof raw === "string" && raw.trim().length > 0
-    ? raw.trim().replace(/\/+$/, "")
-    : "http://localhost:8000";
-}
 
 async function readBackendErrorMessage(response: Response, fallback: string): Promise<string> {
   try {

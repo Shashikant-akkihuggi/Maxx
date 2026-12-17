@@ -10,7 +10,7 @@ import logging
 import os
 import threading
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.routers import (
@@ -38,6 +38,34 @@ ALLOWED_ORIGINS = [
 ]
 
 
+def _allowed_origins() -> list[str]:
+    origins = list(ALLOWED_ORIGINS)
+    extra_raw = os.getenv("MAX_CORS_ORIGINS", "").strip()
+    for item in extra_raw.split(","):
+        cleaned = item.strip().rstrip("/")
+        if cleaned and cleaned not in origins:
+            origins.append(cleaned)
+    for vercel_env in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+        host = os.getenv(vercel_env, "").strip().removeprefix("https://").removeprefix("http://").rstrip("/")
+        if host:
+            https_origin = f"https://{host}"
+            if https_origin not in origins:
+                origins.append(https_origin)
+    return origins
+
+
+_ROUTERS = (
+    health.router,
+    email_verification.router,
+    ai_coach.router,
+    advanced_ai.router,
+    premium.router,
+    premium_payments.router,
+    admin_payments.router,
+    voice.router,
+)
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     # Load the local .env (repo-root or backend-local) before anything reads
@@ -49,7 +77,12 @@ async def _lifespan(_app: FastAPI):
         logging.getLogger("uvicorn.error") if uvicorn_logger.handlers else None
     )
 
-    if os.getenv("MAX_SKIP_VOICE_WARMUP", "").strip() != "1":
+    skip_warmup = (
+        os.getenv("MAX_SKIP_VOICE_WARMUP", "").strip() == "1"
+        or os.getenv("VERCEL", "").strip() == "1"
+        or bool(os.getenv("AI_ENGINE_URL", "").strip())
+    )
+    if not skip_warmup:
         threading.Thread(
             target=warmup_local_tts,
             name="max-tts-warmup",
@@ -63,7 +96,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="MAX API", version=API_VERSION, lifespan=_lifespan)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=ALLOWED_ORIGINS,
+        allow_origins=_allowed_origins(),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -75,14 +108,11 @@ def create_app() -> FastAPI:
             "X-Synthesis-Latency-Ms",
         ],
     )
-    app.include_router(health.router)
-    app.include_router(email_verification.router)
-    app.include_router(ai_coach.router)
-    app.include_router(advanced_ai.router)
-    app.include_router(premium.router)
-    app.include_router(premium_payments.router)
-    app.include_router(admin_payments.router)
-    app.include_router(voice.router)
+    api_router = APIRouter(prefix="/api")
+    for subrouter in _ROUTERS:
+        app.include_router(subrouter)
+        api_router.include_router(subrouter)
+    app.include_router(api_router)
     return app
 
 

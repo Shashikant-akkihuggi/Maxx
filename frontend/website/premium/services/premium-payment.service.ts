@@ -12,6 +12,7 @@ import {
   paiseToRupees,
 } from "@max/types";
 
+import { getBackendBaseUrl } from "@/lib/api-base";
 import { getFirebaseAuth } from "@/lib/firebase";
 
 /**
@@ -76,12 +77,6 @@ export function isValidUtrFormat(raw: string): boolean {
 const PENDING_ORDER_ID_KEY = "max.premium.pendingOrderId";
 const IDEMPOTENCY_KEY_KEY = "max.premium.idempotencyKey";
 
-function getBackendBaseUrl(): string {
-  const raw = import.meta.env.VITE_API_BASE_URL;
-  return typeof raw === "string" && raw.trim().length > 0
-    ? raw.trim().replace(/\/+$/, "")
-    : "http://localhost:8000";
-}
 
 async function getCurrentUserIdToken(): Promise<string | null> {
   const user = getFirebaseAuth().currentUser;

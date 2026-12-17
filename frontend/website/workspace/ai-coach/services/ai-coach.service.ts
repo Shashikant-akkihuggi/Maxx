@@ -17,6 +17,7 @@ import type {
 
 import { getUserProfile } from "@/authentication/services/profile.service";
 import type { CalendarEvent } from "@/workspace/calendar/types/calendar.types";
+import { getBackendBaseUrl } from "@/lib/api-base";
 import { getFirebaseAuth } from "@/lib/firebase";
 import type { FocusSession } from "@/workspace/focus/types/focus.types";
 import { computeFocusStats } from "@/workspace/focus/utils/focus-timer";
@@ -26,12 +27,7 @@ import type { Habit, HabitMetrics } from "@/workspace/habits/types/habit.types";
 import type { Task } from "@/workspace/tasks/types/task.types";
 import { isTaskDueToday, isTaskOverdue } from "@/workspace/tasks/utils/task-filters";
 
-export function getBackendBaseUrl(): string {
-  const raw = import.meta.env.VITE_API_BASE_URL;
-  return typeof raw === "string" && raw.trim().length > 0
-    ? raw.trim().replace(/\/+$/, "")
-    : "http://localhost:8000";
-}
+export { getBackendBaseUrl };
 
 export function buildCoachSnapshot(params: {
   tasks: readonly Task[];

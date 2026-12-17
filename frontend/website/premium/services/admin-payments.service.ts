@@ -8,14 +8,9 @@ import type {
   AdminPaymentSummaryCounts,
 } from "@max/contracts";
 
+import { getBackendBaseUrl } from "@/lib/api-base";
 import { getFirebaseAuth } from "@/lib/firebase";
 
-function getBackendBaseUrl(): string {
-  const raw = import.meta.env.VITE_API_BASE_URL;
-  return typeof raw === "string" && raw.trim().length > 0
-    ? raw.trim().replace(/\/+$/, "")
-    : "http://localhost:8000";
-}
 
 async function getCurrentUserIdToken(): Promise<string | null> {
   const user = getFirebaseAuth().currentUser;
