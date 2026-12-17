@@ -139,7 +139,7 @@ export function WorkspaceSidebar({
       ? [
           {
             id: ADMIN_REVIEW_NAV_ID,
-            label: "Admin Review",
+            label: "Admin Panel",
             group: showGroups ? "Account" : undefined,
             icon: <AdminReviewNavIcon />,
           },
@@ -195,7 +195,7 @@ export function WorkspaceSidebar({
           )}
           <div className="mt-1">
             {isPremium ? (
-              <PremiumBadge />
+              <PremiumBadge label="Premium Plan" />
             ) : (
               <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground/75">
                 Free plan

@@ -1,8 +1,11 @@
 import type {
   AdminAccessResponse,
+  AdminAuditListResponse,
+  AdminAuditRecord,
   AdminPaymentDecisionResponse,
   AdminPaymentListResponse,
   AdminPaymentReviewItem,
+  AdminPaymentSummaryCounts,
 } from "@max/contracts";
 
 import { getFirebaseAuth } from "@/lib/firebase";
@@ -53,10 +56,17 @@ export async function checkAdminAccess(): Promise<boolean> {
   }
 }
 
-/** Fetch manual UPI payment orders for administrator review. */
+/** Fetch manual UPI payment orders and summary counts for administrator review. */
 export async function fetchAdminPayments(
   statusFilter?: string,
-): Promise<{ ok: true; payments: AdminPaymentReviewItem[] } | { ok: false; error: string }> {
+): Promise<
+  | {
+      ok: true;
+      payments: AdminPaymentReviewItem[];
+      counts?: AdminPaymentSummaryCounts;
+    }
+  | { ok: false; error: string }
+> {
   const idToken = await getCurrentUserIdToken();
   if (!idToken) return { ok: false, error: "Sign in with an administrator account." };
 
@@ -70,9 +80,38 @@ export async function fetchAdminPayments(
       return { ok: false, error: readErrorMessage(body, "Unable to load payment reviews.") };
     }
     const parsed = body as AdminPaymentListResponse | null;
-    return { ok: true, payments: Array.isArray(parsed?.payments) ? parsed.payments : [] };
+    return {
+      ok: true,
+      payments: Array.isArray(parsed?.payments) ? parsed.payments : [],
+      counts: parsed?.counts,
+    };
   } catch {
     return { ok: false, error: "Could not reach MAX admin payment service." };
+  }
+}
+
+/** Fetch permanent server-side verification audit entries from `premium-admin-audit`. */
+export async function fetchAdminAuditRecords(
+  limit = 100,
+): Promise<{ ok: true; audit: AdminAuditRecord[] } | { ok: false; error: string }> {
+  const idToken = await getCurrentUserIdToken();
+  if (!idToken) return { ok: false, error: "Sign in with an administrator account." };
+
+  try {
+    const res = await fetch(
+      `${getBackendBaseUrl()}/premium/admin/audit?limit=${encodeURIComponent(String(limit))}`,
+      {
+        headers: { Authorization: `Bearer ${idToken}` },
+      },
+    );
+    const body = await safeJson(res);
+    if (!res.ok) {
+      return { ok: false, error: readErrorMessage(body, "Unable to load verification history.") };
+    }
+    const parsed = body as AdminAuditListResponse | null;
+    return { ok: true, audit: Array.isArray(parsed?.audit) ? parsed.audit : [] };
+  } catch {
+    return { ok: false, error: "Could not reach MAX admin audit service." };
   }
 }
 

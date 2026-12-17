@@ -5,7 +5,7 @@ import {
   VerifyEmailPage,
 } from "@/authentication";
 import { LandingPage } from "@/landing-page";
-import { PremiumProvider } from "@/premium";
+import { AdminPaymentsRoute, PremiumProvider } from "@/premium";
 import { WorkspaceOnboardingPage, WorkspacePage } from "@/workspace";
 
 import { RouterProvider } from "./router";
@@ -25,6 +25,8 @@ function AppRoutes() {
       return <VerifyEmailPage />;
     case "/onboarding/workspace":
       return <WorkspaceOnboardingPage />;
+    case "/admin/payments":
+      return <AdminPaymentsRoute />;
     case "/app":
       return <WorkspacePage />;
     default:

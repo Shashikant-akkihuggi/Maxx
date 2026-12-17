@@ -145,6 +145,58 @@ def list_payment_reviews(
     return items[:limit]
 
 
+def compute_payment_counts(items: list[dict[str, Any]]) -> dict[str, int]:
+    """Compute status summary counts across all payment review items."""
+    pending_verification = 0
+    approved = 0
+    rejected = 0
+    awaiting_utr = 0
+    for item in items:
+        st = _as_str(item.get("status")) or "INITIATED"
+        if st in ("PENDING_ADMIN_VERIFICATION", "MANUAL_REVIEW"):
+            pending_verification += 1
+        elif st == "RECONCILED":
+            approved += 1
+        elif st in ("FAILED", "EXPIRED", "CANCELLED"):
+            rejected += 1
+        elif st in ("INITIATED", "ACTIVE"):
+            awaiting_utr += 1
+    return {
+        "total": len(items),
+        "pendingVerification": pending_verification,
+        "approved": approved,
+        "rejected": rejected,
+        "awaitingUtr": awaiting_utr,
+    }
+
+
+def list_audit_records(*, limit: int = 100) -> list[dict[str, Any]]:
+    """Return permanent verification audit entries from ``premium-admin-audit``."""
+    client = _get_firestore_client()
+    entries: list[dict[str, Any]] = []
+    for snap in client.collection(PREMIUM_ADMIN_AUDIT_COLLECTION).stream():
+        data = snap.to_dict() or {}
+        doc_id = getattr(snap, "id", None) or f"{data.get('action', 'AUDIT')}-{data.get('orderId', '')}"
+        entries.append(
+            {
+                "id": str(doc_id),
+                "action": _as_str(data.get("action")) or "UNKNOWN",
+                "uid": _as_str(data.get("uid")) or "",
+                "orderId": _as_str(data.get("orderId")) or "",
+                "utr": _as_str(data.get("utr")),
+                "amountPaise": _as_int(data.get("amountPaise")),
+                "currency": _as_str(data.get("currency")),
+                "adminUid": _as_str(data.get("adminUid")),
+                "adminEmail": _as_str(data.get("adminEmail")),
+                "reason": _as_str(data.get("reason")),
+                "notes": _as_str(data.get("notes")),
+                "createdAt": _to_iso(data.get("createdAt")),
+            }
+        )
+    entries.sort(key=lambda item: item.get("createdAt") or "", reverse=True)
+    return entries[:limit]
+
+
 def approve_payment(
     *,
     uid: str,

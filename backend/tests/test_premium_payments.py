@@ -1706,6 +1706,20 @@ class ManualUpiAndAdminVerificationTests(_EnvMixin):
             self.assertEqual(access_res.status_code, 200)
             self.assertFalse(access_res.json()["isAdmin"])
 
+            list_res = self.client.get(
+                "/premium/admin/payments",
+                headers={"Authorization": "Bearer user-tok"},
+            )
+            self.assertEqual(list_res.status_code, 403)
+            self.assertEqual(list_res.json()["detail"]["code"], "ADMIN_REQUIRED")
+
+            audit_res = self.client.get(
+                "/premium/admin/audit",
+                headers={"Authorization": "Bearer user-tok"},
+            )
+            self.assertEqual(audit_res.status_code, 403)
+            self.assertEqual(audit_res.json()["detail"]["code"], "ADMIN_REQUIRED")
+
             approve_res = self.client.post(
                 f"/premium/admin/payments/ordinary-user/{order_id}/approve",
                 headers={"Authorization": "Bearer user-tok"},
@@ -1746,6 +1760,22 @@ class ManualUpiAndAdminVerificationTests(_EnvMixin):
         dup_approve = self.client.post(f"/premium/admin/payments/user-1/{order_id}/approve")
         self.assertEqual(dup_approve.status_code, 409)
         self.assertEqual(dup_approve.json()["detail"]["code"], "ALREADY_APPROVED")
+
+        # Admin payments list includes counts and audit endpoint includes approval record.
+        list_res = self.client.get("/premium/admin/payments")
+        self.assertEqual(list_res.status_code, 200)
+        list_body = list_res.json()
+        self.assertEqual(list_body["counts"]["approved"], 1)
+        self.assertEqual(list_body["counts"]["total"], 1)
+
+        audit_res = self.client.get("/premium/admin/audit")
+        self.assertEqual(audit_res.status_code, 200)
+        audit_entries = audit_res.json()["audit"]
+        self.assertEqual(len(audit_entries), 1)
+        self.assertEqual(audit_entries[0]["action"], "APPROVED")
+        self.assertEqual(audit_entries[0]["orderId"], order_id)
+        self.assertEqual(audit_entries[0]["adminUid"], "admin-1")
+        self.assertEqual(audit_entries[0]["utr"], "999988887777")
 
     def test_admin_rejection_records_reason_and_never_activates_premium(self) -> None:
         order_id = self._create_order_as("user-2")

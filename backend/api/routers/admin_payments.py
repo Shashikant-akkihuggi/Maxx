@@ -33,8 +33,36 @@ class AdminPaymentReviewItem(PaymentRecordResponse):
     reviewedByEmail: str | None = None
 
 
+class AdminPaymentSummaryCounts(BaseModel):
+    total: int
+    pendingVerification: int
+    approved: int
+    rejected: int
+    awaitingUtr: int
+
+
 class AdminPaymentListResponse(BaseModel):
     payments: list[AdminPaymentReviewItem]
+    counts: AdminPaymentSummaryCounts | None = None
+
+
+class AdminAuditRecordResponse(BaseModel):
+    id: str
+    action: str
+    uid: str
+    orderId: str
+    utr: str | None = None
+    amountPaise: int | None = None
+    currency: str | None = None
+    adminUid: str | None = None
+    adminEmail: str | None = None
+    reason: str | None = None
+    notes: str | None = None
+    createdAt: str | None = None
+
+
+class AdminAuditListResponse(BaseModel):
+    audit: list[AdminAuditRecordResponse]
 
 
 class AdminApproveRequest(BaseModel):
@@ -74,13 +102,29 @@ def list_admin_payments(
 ) -> dict[str, Any]:
     """List manual UPI and Premium payment orders for administrator review."""
     try:
-        items = admin_payment_service.list_payment_reviews(
-            limit=limit,
-            status_filter=status_filter,
-        )
+        all_items = admin_payment_service.list_payment_reviews(limit=200, status_filter=None)
+        counts = admin_payment_service.compute_payment_counts(all_items)
+        if status_filter and status_filter.strip():
+            clean = status_filter.strip()
+            items = [item for item in all_items if item.get("status") == clean][:limit]
+        else:
+            items = all_items[:limit]
     except PremiumStorageUnavailable as exc:
         raise _storage_unavailable(exc) from exc
-    return {"payments": items}
+    return {"payments": items, "counts": counts}
+
+
+@router.get("/audit", response_model=AdminAuditListResponse)
+def list_admin_audit(
+    limit: int = Query(default=100, ge=1, le=200),
+    _admin: dict[str, Any] = Depends(require_admin_user),
+) -> dict[str, Any]:
+    """List permanent payment verification audit records."""
+    try:
+        audit = admin_payment_service.list_audit_records(limit=limit)
+    except PremiumStorageUnavailable as exc:
+        raise _storage_unavailable(exc) from exc
+    return {"audit": audit}
 
 
 @router.post(

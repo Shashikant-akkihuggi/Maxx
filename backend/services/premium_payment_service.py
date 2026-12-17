@@ -942,10 +942,16 @@ def _to_iso(value: Any) -> str | None:
         return None
     if isinstance(value, str):
         return value
+    if isinstance(value, datetime):
+        dt = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+        return dt.isoformat()
     to_datetime = getattr(value, "to_datetime", None)
     if callable(to_datetime):
         try:
-            return to_datetime(UTC).isoformat()
+            dt = to_datetime(UTC)
+            if isinstance(dt, datetime):
+                return (dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)).isoformat()
+            return dt.isoformat()
         except Exception:  # noqa: BLE001 - tolerate unexpected sentinel values
             return None
     return None

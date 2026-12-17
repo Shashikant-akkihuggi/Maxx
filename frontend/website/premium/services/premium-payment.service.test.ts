@@ -6,6 +6,8 @@ import { PREMIUM_PRICE_AMOUNT, paiseToRupees } from "@max/types";
 
 import { PremiumContext } from "@/premium/context/premium-context";
 import { PremiumPage } from "@/premium/pages/PremiumPage";
+import { fetchBackendSubscription, getPremiumSubscriptionOnce } from "@/premium/services/premium.service";
+import { WorkspaceSidebar } from "@/workspace/components/WorkspaceSidebar";
 import {
   PREMIUM_PURCHASE_OFFER,
   formatPremiumPrice,
@@ -180,6 +182,85 @@ describe("Premium checkout authentication", () => {
     expect(html).toContain("₹100");
     expect(html).toContain("Upgrade for ₹100");
     expect(html).not.toContain('type="number"');
+  });
+
+  it("displays MAX Premium Active — Lifetime Access and PREMIUM PLAN when entitlement is active", () => {
+    const activeSubscription = {
+      plan: "premium" as const,
+      status: "active" as const,
+      purchaseType: "one_time" as const,
+      amount: 10000,
+      currency: "INR",
+      provider: "direct_upi" as const,
+      orderId: "MAXPREM-811182df3f0242d581d7f94ad7e1169d",
+      transactionReference: "113323185723",
+      activatedAt: "2026-12-17T16:51:28.900000+00:00",
+      updatedAt: "2026-12-17T16:51:28.900000+00:00",
+    };
+
+    const pageHtml = renderToStaticMarkup(
+      createElement(PremiumContext.Provider, {
+        value: {
+          subscription: activeSubscription,
+          isPremium: true,
+          status: "ready",
+          error: null,
+          refresh: async () => {},
+        },
+        children: createElement(PremiumPage, { onBackToDashboard: () => {} }),
+      }),
+    );
+    expect(pageHtml).toContain("MAX Premium Active — Lifetime Access");
+    expect(pageHtml).toContain("113323185723");
+    expect(pageHtml).not.toContain("Pending Administrator Verification");
+
+    const sidebarHtml = renderToStaticMarkup(
+      createElement(WorkspaceSidebar, {
+        activeModule: "dashboard",
+        onSelectModule: () => {},
+        activeWorkspaceName: "Personal",
+        userName: "User",
+        userEmail: "user@example.com",
+        isPremium: true,
+        onLogout: () => {},
+        isLoggingOut: false,
+        mobileOpen: false,
+        onCloseMobile: () => {},
+      }),
+    );
+    expect(sidebarHtml).toContain("Premium Plan");
+    expect(sidebarHtml).not.toContain("Free plan");
+  });
+
+  it("reads authoritative entitlement from backend GET /premium/entitlement", async () => {
+    getIdTokenMock.mockResolvedValue("firebase-id-token-active");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        subscription: {
+          plan: "premium",
+          status: "active",
+          purchaseType: "one_time",
+          amount: 10000,
+          currency: "INR",
+          provider: "direct_upi",
+          orderId: "MAXPREM-811182df3f0242d581d7f94ad7e1169d",
+          transactionReference: "113323185723",
+          activatedAt: "2026-12-17T16:51:28.900000+00:00",
+          updatedAt: "2026-12-17T16:51:28.900000+00:00",
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const direct = await fetchBackendSubscription();
+    const viaOnce = await getPremiumSubscriptionOnce("IhHzossjD8Zg84LpOszdkyDRpK92");
+    expect(direct.plan).toBe("premium");
+    expect(direct.status).toBe("active");
+    expect(viaOnce.plan).toBe("premium");
+    expect(viaOnce.transactionReference).toBe("113323185723");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/premium/entitlement");
   });
 
   it("validates 12-digit UTR format strictly before calling backend", async () => {

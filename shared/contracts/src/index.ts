@@ -454,9 +454,40 @@ export interface AdminPaymentReviewItem extends PremiumPaymentRecord {
   reviewedByEmail: string | null;
 }
 
+/** Summary counts across payment statuses for the administrator dashboard. */
+export interface AdminPaymentSummaryCounts {
+  total: number;
+  pendingVerification: number;
+  approved: number;
+  rejected: number;
+  awaitingUtr: number;
+}
+
 /** Response of `GET /premium/admin/payments`. */
 export interface AdminPaymentListResponse {
   payments: AdminPaymentReviewItem[];
+  counts?: AdminPaymentSummaryCounts;
+}
+
+/** Permanent administrator audit entry stored in `premium-admin-audit`. */
+export interface AdminAuditRecord {
+  id: string;
+  action: string;
+  uid: string;
+  orderId: string;
+  utr: string | null;
+  amountPaise: number | null;
+  currency: string | null;
+  adminUid: string | null;
+  adminEmail: string | null;
+  reason: string | null;
+  notes: string | null;
+  createdAt: string | null;
+}
+
+/** Response of `GET /premium/admin/audit`. */
+export interface AdminAuditListResponse {
+  audit: AdminAuditRecord[];
 }
 
 /** Response of `POST /premium/admin/payments/{uid}/{orderId}/approve|reject`. */

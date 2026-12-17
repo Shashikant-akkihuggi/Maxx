@@ -131,6 +131,25 @@ class PremiumLogicTests(unittest.TestCase):
         self.assertEqual(normalized["activatedAt"], "2026-12-15T10:00:00+00:00")
         self.assertEqual(normalized["updatedAt"], "2026-12-15T11:00:00+00:00")
 
+        from datetime import UTC, datetime
+
+        dt_normalized = premium_service.normalize_subscription(
+            {
+                "plan": "premium",
+                "status": "active",
+                "amount": 10000,
+                "currency": "INR",
+                "provider": "direct_upi",
+                "orderId": "order-4",
+                "transactionReference": "113323185723",
+                "activatedAt": datetime(2026, 12, 17, 16, 51, 28, tzinfo=UTC),
+                "updatedAt": datetime(2026, 12, 17, 16, 51, 28, tzinfo=UTC),
+            }
+        )
+        self.assertEqual(dt_normalized["activatedAt"], "2026-12-17T16:51:28+00:00")
+        self.assertEqual(dt_normalized["updatedAt"], "2026-12-17T16:51:28+00:00")
+        self.assertEqual(dt_normalized["provider"], "direct_upi")
+
     def test_activation_key_gating_is_constant_time_equality(self) -> None:
         original = os.environ.pop(_ACTIVATION_KEY_ENV, None)
         try:

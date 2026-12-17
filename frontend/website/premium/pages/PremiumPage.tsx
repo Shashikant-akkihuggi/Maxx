@@ -55,7 +55,7 @@ const PHASE_MESSAGES: Record<CheckoutPhase, string> = {
   redirecting: "Redirecting you to secure payment…",
   pending: "Payment pending — complete the checkout, then refresh your status.",
   detected: "Payment detected — verification pending.",
-  verification_pending: "Payment verified — your Premium status is updating.",
+  verification_pending: "Payment Approved — Activating Premium",
   manual_review: "Payment is awaiting manual administrator review.",
   failed: "Payment was rejected or failed — no completed payment was verified.",
   expired: "Payment expired. You can start a new checkout.",
@@ -126,7 +126,7 @@ function toQrDataUri(svg: string | null | undefined): string | null {
  * 4. An administrator verifies against bank records and activates `users/{uid}/subscription/current`.
  */
 export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
-  const { subscription, isPremium, status } = usePremium();
+  const { subscription, isPremium, status, refresh: refreshSubscription } = usePremium();
   const [phase, setPhase] = useState<CheckoutPhase>("idle");
   const [notice, setNotice] = useState<string | null>(null);
   const [payment, setPayment] = useState<PremiumPaymentRecord | null>(null);
@@ -136,45 +136,60 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
   const [copiedVpa, setCopiedVpa] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const applyPaymentRecord = useCallback((record: PremiumPaymentRecord) => {
-    setPayment(record);
-    if (record.paymentInstructions) {
-      setInstructions(record.paymentInstructions);
+  const applyPaymentRecord = useCallback(
+    async (record: PremiumPaymentRecord) => {
+      setPayment(record);
+      if (record.paymentInstructions) {
+        setInstructions(record.paymentInstructions);
+      }
+      setPhase(phaseFromPaymentStatus(record.status));
+      if (record.status === "RECONCILED") {
+        await refreshSubscription();
+      }
+    },
+    [refreshSubscription],
+  );
+
+  useEffect(() => {
+    if (isPremium) {
+      clearPendingOrderId();
     }
-    setPhase(phaseFromPaymentStatus(record.status));
-  }, []);
+  }, [isPremium]);
 
   const refreshStatus = useCallback(async () => {
     const orderId = getPendingOrderId();
     setRefreshing(true);
     if (orderId) {
       const record = await fetchPremiumPaymentStatus(orderId);
-      setRefreshing(false);
       if (record) {
-        applyPaymentRecord(record);
+        await applyPaymentRecord(record);
+        setRefreshing(false);
         setNotice(null);
         return;
       }
     }
     const recent = await fetchRecentPremiumPayments(5);
-    setRefreshing(false);
     const activeOrPending = recent.find(
       (p) =>
-        p.status === "ACTIVE" ||
-        p.status === "INITIATED" ||
+        p.status === "RECONCILED" ||
         p.status === "PENDING_ADMIN_VERIFICATION" ||
-        p.status === "MANUAL_REVIEW",
+        p.status === "MANUAL_REVIEW" ||
+        p.status === "ACTIVE" ||
+        p.status === "INITIATED",
     );
     const candidate = activeOrPending ?? recent[0] ?? null;
     if (candidate) {
-      applyPaymentRecord(candidate);
+      await applyPaymentRecord(candidate);
+      setRefreshing(false);
       setNotice(null);
       return;
     }
     if (orderId) {
+      await refreshSubscription();
       setNotice("We couldn't refresh your payment status yet. Please try again shortly.");
     }
-  }, [applyPaymentRecord]);
+    setRefreshing(false);
+  }, [applyPaymentRecord, refreshSubscription]);
 
   useEffect(() => {
     void refreshStatus();
@@ -182,13 +197,25 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
 
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible" && getPendingOrderId()) {
+      if (document.visibilityState === "visible" && (getPendingOrderId() || !isPremium)) {
         void refreshStatus();
       }
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [refreshStatus]);
+  }, [refreshStatus, isPremium]);
+
+  useEffect(() => {
+    if (isPremium || !PENDING_REVIEW_PHASES.includes(phase)) return;
+    const delayMs = phase === "verification_pending" ? 4000 : 15000;
+    const interval = window.setInterval(() => {
+      void refreshStatus();
+      if (phase === "verification_pending") {
+        void refreshSubscription();
+      }
+    }, delayMs);
+    return () => window.clearInterval(interval);
+  }, [isPremium, phase, refreshStatus, refreshSubscription]);
 
   const handleUpgrade = async () => {
     setNotice(null);
@@ -257,7 +284,7 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
       return;
     }
 
-    applyPaymentRecord(res.payment);
+    await applyPaymentRecord(res.payment);
     setUtrInput("");
   };
 
@@ -324,7 +351,11 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
                   Your plan
                 </div>
                 <div className="mt-1 text-lg font-semibold text-foreground">
-                  {isPremium ? "Premium" : "Free"}
+                  {isPremium
+                    ? "MAX Premium Active — Lifetime Access"
+                    : payment?.status === "RECONCILED"
+                      ? "Payment Approved — Activating Premium"
+                      : "Free"}
                 </div>
               </div>
               <span
@@ -335,9 +366,23 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
                     : "border-border bg-background-secondary text-muted-foreground",
                 )}
               >
-                {isPremium ? "Active" : "Not active"}
+                {isPremium ? "Active" : payment?.status === "RECONCILED" ? "Activating" : "Not active"}
               </span>
             </div>
+
+            {status === "error" && !isPremium && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background-secondary px-3 py-2 text-xs text-muted-foreground">
+                <span>Could not sync latest subscription status from server.</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void refreshSubscription()}
+                >
+                  Retry status check
+                </Button>
+              </div>
+            )}
 
             {isPremium && (
               <dl className="mt-4 grid gap-2 text-xs text-muted-foreground sm:grid-cols-4">
@@ -576,12 +621,14 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
                   </div>
                 )}
 
-              {/* Step 2: Pending administrator verification */}
+              {/* Step 2: Pending administrator verification OR Approved activation sync */}
               {!isPremium && PENDING_REVIEW_PHASES.includes(phase) && payment && (
                 <div className="rounded-xl border border-border bg-background-secondary p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-foreground">
-                      Pending Administrator Verification
+                      {payment.status === "RECONCILED"
+                        ? "Payment Approved — Activating Premium"
+                        : "Pending Administrator Verification"}
                     </span>
                     <span className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
                       {payment.status.replace(/_/g, " ")}
@@ -612,8 +659,9 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
                   </dl>
 
                   <p className="text-xs text-muted-foreground">
-                    An administrator will cross-check your UTR against our bank statement. Premium
-                    activates automatically across all your workspaces once approved.
+                    {payment.status === "RECONCILED"
+                      ? "Your ₹100 payment has been verified and approved. Syncing your lifetime MAX Premium entitlement across all workspaces…"
+                      : "An administrator will cross-check your UTR against our bank statement. Premium activates automatically across all your workspaces once approved."}
                   </p>
 
                   <Button
@@ -623,7 +671,11 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
                     disabled={refreshing}
                     onClick={() => void refreshStatus()}
                   >
-                    {refreshing ? "Refreshing…" : "Refresh status"}
+                    {refreshing
+                      ? "Syncing…"
+                      : payment.status === "RECONCILED"
+                        ? "Sync Premium status"
+                        : "Refresh status"}
                   </Button>
                 </div>
               )}
@@ -665,6 +717,12 @@ export function PremiumPage({ onBackToDashboard }: PremiumPageProps) {
                       </div>
                     )}
                   </dl>
+
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    If you already completed a ₹100 transfer and believe this rejection is a
+                    mistake, contact the MAX administrator with your Order ID and 12-digit UTR.
+                    Otherwise, verify your UPI receipt and start a new valid ₹100 payment below.
+                  </p>
 
                   <Button type="button" variant="outline" size="sm" onClick={handleRetry}>
                     Start new ₹100 payment

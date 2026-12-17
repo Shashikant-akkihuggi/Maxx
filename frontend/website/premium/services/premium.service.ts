@@ -1,11 +1,24 @@
-import { FREE_SUBSCRIPTION, isPremiumActive, type UserSubscription } from "@max/types";
+import type { PremiumEntitlementResponse } from "@max/contracts";
+import {
+  FREE_SUBSCRIPTION,
+  isPremiumActive,
+  type SubscriptionProvider,
+  type UserSubscription,
+} from "@max/types";
 import { doc, getDoc, onSnapshot } from "firebase/firestore";
 
-import { getFirebaseDb } from "@/lib/firebase";
+import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase";
 
 const USERS_COLLECTION = "users";
 const SUBSCRIPTION_SUBCOLLECTION = "subscription";
 const CURRENT_SUBSCRIPTION_DOC_ID = "current";
+
+function getBackendBaseUrl(): string {
+  const raw = import.meta.env.VITE_API_BASE_URL;
+  return typeof raw === "string" && raw.trim().length > 0
+    ? raw.trim().replace(/\/+$/, "")
+    : "http://localhost:8000";
+}
 
 /**
  * Read-only client access to the user-level Premium entitlement at
@@ -54,6 +67,10 @@ export function mapSubscriptionData(
     data.status === "revoked"
       ? data.status
       : "expired";
+  const provider: SubscriptionProvider =
+    data.provider === "direct_upi" || data.provider === "youpi_pg"
+      ? data.provider
+      : FREE_SUBSCRIPTION.provider;
 
   return {
     plan,
@@ -64,7 +81,7 @@ export function mapSubscriptionData(
       typeof data.currency === "string" && data.currency
         ? data.currency
         : FREE_SUBSCRIPTION.currency,
-    provider: FREE_SUBSCRIPTION.provider,
+    provider,
     orderId: asOptionalText(data.orderId),
     transactionReference: asOptionalText(data.transactionReference),
     activatedAt: toIso(data.activatedAt),
@@ -72,12 +89,48 @@ export function mapSubscriptionData(
   };
 }
 
-/** One-shot authoritative read of the entitlement. */
+/**
+ * Authoritative server-side entitlement fetch via `GET /premium/entitlement`.
+ * Uses the Firebase Admin SDK on the backend, so it stays reliable regardless
+ * of client Firestore cache or rule deployment lag.
+ */
+export async function fetchBackendSubscription(): Promise<UserSubscription> {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) {
+    throw new Error("Sign in to verify your MAX Premium entitlement.");
+  }
+  const idToken = await user.getIdToken();
+  const res = await fetch(`${getBackendBaseUrl()}/premium/entitlement`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  if (!res.ok) {
+    throw new Error(`Unable to verify Premium entitlement (${res.status}).`);
+  }
+  const body = (await res.json()) as Partial<PremiumEntitlementResponse> | null;
+  if (!body?.subscription) {
+    throw new Error("Malformed entitlement response from MAX backend.");
+  }
+  return mapSubscriptionData(body.subscription as unknown as Record<string, unknown>);
+}
+
+/**
+ * Authoritative read of the entitlement: queries the backend API first and falls
+ * back to client Firestore `getDoc` only if the backend API is unreachable.
+ */
 export async function getPremiumSubscriptionOnce(uid: string): Promise<UserSubscription> {
-  const snapshot = await getDoc(subscriptionRef(uid));
-  return snapshot.exists()
-    ? mapSubscriptionData(snapshot.data() as Record<string, unknown>)
-    : { ...FREE_SUBSCRIPTION };
+  try {
+    return await fetchBackendSubscription();
+  } catch (backendErr) {
+    try {
+      const snapshot = await getDoc(subscriptionRef(uid));
+      return snapshot.exists()
+        ? mapSubscriptionData(snapshot.data() as Record<string, unknown>)
+        : { ...FREE_SUBSCRIPTION };
+    } catch {
+      throw backendErr;
+    }
+  }
 }
 
 /**

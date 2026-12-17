@@ -5,6 +5,7 @@ export { PremiumGate } from "./components/PremiumGate";
 export { PremiumUpsell } from "./components/PremiumUpsell";
 export { PremiumPage } from "./pages/PremiumPage";
 export { AdminPaymentsPage } from "./pages/AdminPaymentsPage";
+export { AdminPaymentsRoute } from "./pages/AdminPaymentsRoute";
 export {
   PREMIUM_CHECKOUT_NOTICE,
   PREMIUM_PURCHASE_OFFER,
@@ -26,10 +27,12 @@ export {
 export {
   approveAdminPayment,
   checkAdminAccess,
+  fetchAdminAuditRecords,
   fetchAdminPayments,
   rejectAdminPayment,
 } from "./services/admin-payments.service";
 export {
+  fetchBackendSubscription,
   getPremiumSubscriptionOnce,
   isSubscriptionPremium,
   mapSubscriptionData,

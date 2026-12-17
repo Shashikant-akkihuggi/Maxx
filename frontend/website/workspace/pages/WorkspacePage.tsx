@@ -277,6 +277,10 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
       <WorkspaceSidebar
         activeModule={activeModule}
         onSelectModule={(modId) => {
+          if (modId === ADMIN_REVIEW_NAV_ID) {
+            navigate("/admin/payments");
+            return;
+          }
           setEditingCustomSetup(false);
           setActiveCustomPageId(null);
           setActiveModule(modId);
