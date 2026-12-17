@@ -615,7 +615,7 @@ class ProtectedRouteTests(_AuthFixtureCase):
         self.assertEqual(admin_access.status_code, 200)
         self.assertFalse(admin_access.json()["isAdmin"])
 
-    def test_verified_password_and_google_users_pass_verification_boundary(self) -> None:
+    def test_verified_password_and_max_verified_google_users_pass_boundary(self) -> None:
         self.use_claims(
             uid="pw-verified",
             sub="pw-verified",
@@ -630,7 +630,9 @@ class ProtectedRouteTests(_AuthFixtureCase):
             uid="google-user",
             sub="google-user",
             email="google@example.com",
-            email_verified=False,
+            email_verified=True,
+            max_email_verified=True,
+            max_verified_email="google@example.com",
             firebase={"sign_in_provider": "google.com"},
         )
         google_identity = firebase_auth.require_firebase_claims("Bearer good-token")

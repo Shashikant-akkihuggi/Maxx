@@ -7,7 +7,10 @@ import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { AuthLayout } from "@/authentication/components/AuthLayout";
 import { ProtectedRoute } from "@/authentication/components/ProtectedRoute";
 import { useAuth } from "@/authentication/hooks/useAuth";
-import { mapFirebaseAuthError } from "@/authentication/services/auth.service";
+import {
+  isAccountFullyVerified,
+  mapFirebaseAuthError,
+} from "@/authentication/services/auth.service";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -17,6 +20,31 @@ function computeRemainingCooldown(lastSentAtMs: number | null, nowMs: number): n
   return Math.max(0, RESEND_COOLDOWN_SECONDS - elapsedSec);
 }
 
+function readMaxTokenFromLocation(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get("maxToken");
+    return token && token.trim().length > 0 ? token.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function stripTokenQueryFromUrl(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("maxToken")) {
+      url.searchParams.delete("maxToken");
+      const next = `${url.pathname}${url.search}${url.hash}`;
+      window.history.replaceState(window.history.state, "", next);
+    }
+  } catch {
+    // Ignore history restrictions cleanly.
+  }
+}
+
 function VerifyEmailContent() {
   const {
     user,
@@ -24,19 +52,26 @@ function VerifyEmailContent() {
     verificationDelivery,
     resendVerificationEmail,
     reloadSession,
+    confirmVerificationToken,
     logout,
   } = useAuth();
   const { navigate } = useRouter();
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [pendingAction, setPendingAction] = useState<"reload" | "resend" | "logout" | null>(null);
+  const [pendingAction, setPendingAction] = useState<
+    "reload" | "resend" | "logout" | "confirm" | null
+  >(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const handledTokenRef = useRef<string | null>(null);
   const autoCheckedOnMountRef = useRef(false);
 
   const cooldownRemaining = computeRemainingCooldown(verificationDelivery.lastSentAtMs, nowMs);
+  const verified = isAccountFullyVerified(user);
+  const isGoogleUser =
+    Boolean(user?.providerIds.includes("google.com")) &&
+    !user?.providerIds.includes("password");
 
-  // Tick every second while resend cooldown is active.
   useEffect(() => {
     if (!verificationDelivery.lastSentAtMs) return;
     setNowMs(Date.now());
@@ -47,28 +82,57 @@ function VerifyEmailContent() {
   }, [verificationDelivery.lastSentAtMs]);
 
   useEffect(() => {
-    if (user?.emailVerified) {
+    if (verified) {
       navigate("/app", { replace: true });
     }
-  }, [user, navigate]);
+  }, [verified, navigate]);
 
-  // If the user returned from Firebase's email verification link to `/verify-email`,
-  // automatically reload their Firebase user once so verified accounts enter `/app`.
+  // If returning from Firebase/MAX email link with `?maxToken=...`, confirm server-side atomically.
   useEffect(() => {
-    if (autoCheckedOnMountRef.current || !user || user.emailVerified) return;
+    if (!user || verified) return;
+    const rawToken = readMaxTokenFromLocation();
+    if (!rawToken || handledTokenRef.current === rawToken) return;
+    handledTokenRef.current = rawToken;
+    stripTokenQueryFromUrl();
+
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setPendingAction("confirm");
+    void confirmVerificationToken(rawToken)
+      .then((updated) => {
+        if (updated && isAccountFullyVerified(updated)) {
+          navigate("/app", { replace: true });
+        }
+      })
+      .catch((err) => {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Could not validate your verification token.",
+        );
+      })
+      .finally(() => {
+        setPendingAction(null);
+      });
+  }, [user, verified, confirmVerificationToken, navigate]);
+
+  // On mount for Email/Password users returning from Firebase hosted `/__/auth/action`,
+  // reload once to pick up `emailVerified: true` automatically.
+  useEffect(() => {
+    if (autoCheckedOnMountRef.current || !user || verified || readMaxTokenFromLocation()) return;
     autoCheckedOnMountRef.current = true;
-    void reloadSession().then((updated) => {
-      if (
-        updated?.emailVerified &&
-        typeof window !== "undefined" &&
-        window.location.pathname === "/verify-email"
-      ) {
-        navigate("/app", { replace: true });
-      }
-    }).catch(() => {
-      // User can still refresh manually.
-    });
-  }, [user, reloadSession, navigate]);
+    void reloadSession()
+      .then((updated) => {
+        if (
+          isAccountFullyVerified(updated) &&
+          typeof window !== "undefined" &&
+          window.location.pathname === "/verify-email"
+        ) {
+          navigate("/app", { replace: true });
+        }
+      })
+      .catch(() => {
+        // User can refresh manually.
+      });
+  }, [user, verified, reloadSession, navigate]);
 
   const disabled = isBusy || pendingAction !== null;
 
@@ -79,18 +143,22 @@ function VerifyEmailContent() {
     try {
       const updated = await reloadSession();
       if (
-        updated?.emailVerified &&
+        isAccountFullyVerified(updated) &&
         typeof window !== "undefined" &&
         window.location.pathname === "/verify-email"
       ) {
         navigate("/app", { replace: true });
-      } else if (!updated?.emailVerified) {
+      } else {
         setStatusMessage(
-          "Your email is still marked unverified. Open the link in your email (check Spam/Junk too), then click Refresh verification status again.",
+          isGoogleUser
+            ? "MAX email verification is not complete yet. Open the verification link sent to your Google email (check Spam/Junk too), then return via that link."
+            : "Your email is still marked unverified. Open the link in your email (check Spam/Junk too), then click Refresh verification status again.",
         );
       }
     } catch (error) {
-      setErrorMessage(mapFirebaseAuthError(error).message);
+      setErrorMessage(
+        error instanceof Error ? error.message : mapFirebaseAuthError(error).message,
+      );
     } finally {
       setPendingAction(null);
     }
@@ -108,7 +176,11 @@ function VerifyEmailContent() {
         `Verification email accepted by Firebase for ${user?.email ?? "your email"}. Check your inbox and spam/junk folder.`,
       );
     } catch (error) {
-      setErrorMessage(mapFirebaseAuthError(error).message);
+      setErrorMessage(
+        error instanceof Error && error.name !== "FirebaseError"
+          ? error.message
+          : mapFirebaseAuthError(error).message,
+      );
     } finally {
       setPendingAction(null);
     }
@@ -134,7 +206,11 @@ function VerifyEmailContent() {
   return (
     <AuthLayout
       title="Verify your email"
-      description="Confirm your email address before accessing your MAX workspace."
+      description={
+        isGoogleUser
+          ? "Verify your Google account email address to activate MAX workspace access."
+          : "Confirm your email address before accessing your MAX workspace."
+      }
       footer={
         <button
           type="button"
@@ -160,11 +236,24 @@ function VerifyEmailContent() {
             </p>
           </div>
           <p className="text-xs leading-relaxed text-[#D0D0D0]">
-            Check your inbox for a verification email from MAX / Firebase, and check your{" "}
+            {isGoogleUser
+              ? "MAX requires one-time email confirmation for every account, including Google Sign-In. Check your inbox and your "
+              : "Check your inbox for a verification email from MAX / Firebase, and check your "}
             <strong className="text-[#F5F3EF]">Spam or Junk folder</strong> if you don&apos;t see it
             within a minute.
           </p>
         </div>
+
+        {pendingAction === "confirm" && (
+          <div className="rounded-lg border border-white/15 bg-[#111714]/90 px-3.5 py-2.5 text-xs text-[#F5F3EF]">
+            <SpeederLoader
+              variant="inline"
+              showLabel
+              label="Validating single-use verification link…"
+              className="text-[#F5F3EF]"
+            />
+          </div>
+        )}
 
         {showInitialSentBanner && (
           <div
@@ -174,7 +263,7 @@ function VerifyEmailContent() {
           >
             Verification email sent to{" "}
             <span className="font-medium">{verificationDelivery.email ?? user?.email}</span>. Open
-            the link, then click refresh below.
+            the link in your email to activate MAX workspace access.
           </div>
         )}
 

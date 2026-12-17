@@ -31,7 +31,21 @@ export interface AuthUser {
   displayName: string | null;
   photoURL: string | null;
   emailVerified: boolean;
+  /** Server-validated MAX verification status across both Email/Password and Google Sign-In. */
+  maxEmailVerified?: boolean;
   providerIds: string[];
+}
+
+export interface MaxVerificationStatus {
+  uid: string;
+  email: string | null;
+  provider: string;
+  firebaseEmailVerified: boolean;
+  maxEmailVerified: boolean;
+  verified: boolean;
+  emailChanged: boolean;
+  lastEmailSentAt: string | null;
+  cooldownSecondsRemaining: number;
 }
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -77,6 +91,7 @@ export interface AuthContextValue {
   user: AuthUser | null;
   profile: UserProfile | null;
   isBusy: boolean;
+  maxVerificationChecking: boolean;
   verificationDelivery: VerificationDeliveryState;
   signUpWithEmail: (input: SignUpInput) => Promise<SignUpResult>;
   signInWithEmail: (input: SignInInput) => Promise<AuthActionResult>;
@@ -84,6 +99,7 @@ export interface AuthContextValue {
   sendPasswordReset: (email: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   reloadSession: () => Promise<AuthUser | null>;
+  confirmVerificationToken: (token: string) => Promise<AuthUser | null>;
   logout: () => Promise<void>;
 }
 

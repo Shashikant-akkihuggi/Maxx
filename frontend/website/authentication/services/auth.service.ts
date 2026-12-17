@@ -21,9 +21,28 @@ import { FirebaseConfigError, getFirebaseAuth } from "@/lib/firebase";
 import type {
   AuthErrorInfo,
   AuthUser,
+  MaxVerificationStatus,
   SignInInput,
   SignUpInput,
 } from "@/authentication/types/auth.types";
+
+function getBackendBaseUrl(): string {
+  const raw = import.meta.env.VITE_API_BASE_URL;
+  return typeof raw === "string" && raw.trim().length > 0
+    ? raw.trim().replace(/\/+$/, "")
+    : "http://localhost:8000";
+}
+
+async function readBackendErrorMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await response.json()) as { detail?: { message?: unknown } } | null;
+    const msg = body?.detail?.message;
+    if (typeof msg === "string" && msg.trim().length > 0) return msg;
+  } catch {
+    // Ignore non-JSON error bodies.
+  }
+  return fallback;
+}
 
 let persistencePromise: Promise<void> | null = null;
 
@@ -38,7 +57,7 @@ function ensurePersistence(): Promise<void> {
 }
 
 /** Projects a Firebase `User` into the minimal public-safe `AuthUser` shape. */
-export function toAuthUser(user: User): AuthUser {
+export function toAuthUser(user: User, maxEmailVerified = false): AuthUser {
   const providerIds = user.providerData
     .map((entry) => entry.providerId)
     .filter((id): id is string => typeof id === "string" && id.length > 0);
@@ -49,8 +68,21 @@ export function toAuthUser(user: User): AuthUser {
     displayName: user.displayName ?? null,
     photoURL: user.photoURL ?? null,
     emailVerified: user.emailVerified,
+    maxEmailVerified,
     providerIds: Array.from(new Set(providerIds)),
   };
+}
+
+/**
+ * True only when the user satisfies MAX's universal email verification gate
+ * (both Email/Password and Google Sign-In require explicit verified status).
+ */
+export function isAccountFullyVerified(user: AuthUser | null | undefined): boolean {
+  if (!user) return false;
+  if (user.providerIds.includes("password") && !user.emailVerified) {
+    return false;
+  }
+  return user.maxEmailVerified === true;
 }
 
 /** Maps internal Firebase errors into safe, user-facing messages. */
@@ -263,5 +295,88 @@ export async function refreshCurrentUser(): Promise<User | null> {
 export async function logoutCurrentUser(): Promise<void> {
   const auth = getFirebaseAuth();
   await signOut(auth);
+}
+
+/** Fetch authoritative server-side MAX email verification state (`GET /auth/verification/status`). */
+export async function fetchBackendVerificationStatus(): Promise<MaxVerificationStatus> {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) {
+    throw new Error("Sign in to check verification status.");
+  }
+  const idToken = await user.getIdToken();
+  const res = await fetch(`${getBackendBaseUrl()}/auth/verification/status`, {
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  if (!res.ok) {
+    throw new Error(await readBackendErrorMessage(res, "Unable to verify email confirmation status."));
+  }
+  return (await res.json()) as MaxVerificationStatus;
+}
+
+/** Request the backend to send a single-use MAX verification email for the current account. */
+export async function sendBackendVerificationEmail(): Promise<{
+  sent: boolean;
+  alreadyVerified: boolean;
+  email: string | null;
+  cooldownSecondsRemaining: number;
+  message: string;
+}> {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) {
+    throw new Error("Sign in to request a verification email.");
+  }
+  const idToken = await user.getIdToken();
+  const continueOrigin =
+    typeof window !== "undefined" && window.location?.origin ? window.location.origin : undefined;
+
+  const res = await fetch(`${getBackendBaseUrl()}/auth/verification/send`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ continueOrigin }),
+  });
+  if (!res.ok) {
+    throw new Error(await readBackendErrorMessage(res, "Could not send MAX verification email."));
+  }
+  return (await res.json()) as {
+    sent: boolean;
+    alreadyVerified: boolean;
+    email: string | null;
+    cooldownSecondsRemaining: number;
+    message: string;
+  };
+}
+
+/** Consume a single-use MAX verification token on the backend and refresh the ID token. */
+export async function confirmBackendVerificationToken(token: string): Promise<{
+  verified: boolean;
+  maxEmailVerified: boolean;
+  email: string | null;
+}> {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) {
+    throw new Error("Sign in with your MAX account to complete email verification.");
+  }
+  const idToken = await user.getIdToken();
+  const res = await fetch(`${getBackendBaseUrl()}/auth/verification/confirm`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ token: token.trim() }),
+  });
+  if (!res.ok) {
+    throw new Error(await readBackendErrorMessage(res, "Verification link could not be validated."));
+  }
+  const data = (await res.json()) as {
+    verified: boolean;
+    maxEmailVerified: boolean;
+    email: string | null;
+  };
+  await user.getIdToken(true);
+  return data;
 }
 

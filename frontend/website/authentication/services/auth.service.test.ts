@@ -59,6 +59,7 @@ const authHookState: {
     displayName: string | null;
     photoURL: string | null;
     emailVerified: boolean;
+    maxEmailVerified?: boolean;
     providerIds: string[];
   } | null;
   verificationDelivery: {
@@ -219,21 +220,42 @@ describe("Firebase email verification service", () => {
     expect(blockedHtml).not.toContain("WORKSPACE_SECRET");
     expect(blockedHtml).toContain("Redirecting…");
 
+    // Google account whose Google email_verified=true, but MAX verification is false -> blocked
     authHookState.user = {
-      uid: "google-user",
+      uid: "google-unverified-max",
       email: "google@example.com",
       displayName: "Google User",
       photoURL: null,
       emailVerified: true,
+      maxEmailVerified: false,
       providerIds: ["google.com"],
     };
-    const googleHtml = renderToStaticMarkup(
+    const googleBlockedHtml = renderToStaticMarkup(
       createElement(ProtectedRoute, {
         requireVerifiedEmail: true,
         children: createElement("div", null, "WORKSPACE_SECRET"),
       }),
     );
-    expect(googleHtml).toContain("WORKSPACE_SECRET");
+    expect(googleBlockedHtml).not.toContain("WORKSPACE_SECRET");
+    expect(googleBlockedHtml).toContain("Redirecting…");
+
+    // Google account after server-side MAX verification -> allowed
+    authHookState.user = {
+      uid: "google-verified-max",
+      email: "google@example.com",
+      displayName: "Google User",
+      photoURL: null,
+      emailVerified: true,
+      maxEmailVerified: true,
+      providerIds: ["google.com"],
+    };
+    const googleAllowedHtml = renderToStaticMarkup(
+      createElement(ProtectedRoute, {
+        requireVerifiedEmail: true,
+        children: createElement("div", null, "WORKSPACE_SECRET"),
+      }),
+    );
+    expect(googleAllowedHtml).toContain("WORKSPACE_SECRET");
   });
 
   it("renders VerifyEmailPage with honest delivery/error banners, spam guidance, and cooldown", () => {

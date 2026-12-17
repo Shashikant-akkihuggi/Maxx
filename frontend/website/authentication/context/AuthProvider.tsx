@@ -2,16 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { User } from "firebase/auth";
 
-import { isFirebaseConfigured } from "@/lib/firebase";
+import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
 import { AuthContext } from "@/authentication/context/auth-context";
 import {
+  confirmBackendVerificationToken,
+  fetchBackendVerificationStatus,
   loginWithEmail,
   loginWithGoogle,
   logoutCurrentUser,
   mapFirebaseAuthError,
   refreshCurrentUser,
   registerWithEmail,
+  sendBackendVerificationEmail,
   sendCurrentUserVerificationEmail,
   sendResetPasswordEmail,
   subscribeToAuthState,
@@ -42,8 +45,9 @@ export interface AuthProviderProps {
 }
 
 /**
- * Restores and maintains the Firebase Authentication session and corresponding
- * Firestore `users/{uid}` profile across page refreshes.
+ * Restores and maintains the Firebase Authentication session, MAX-specific
+ * server verification state (for both Email/Password and Google Sign-In),
+ * and Firestore `users/{uid}` profile across page refreshes.
  */
 export function AuthProvider({ children }: AuthProviderProps) {
   const configured = isFirebaseConfigured();
@@ -51,6 +55,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
+  const [maxVerificationChecking, setMaxVerificationChecking] = useState(false);
   const [verificationDelivery, setVerificationDelivery] = useState<VerificationDeliveryState>(
     INITIAL_VERIFICATION_DELIVERY,
   );
@@ -65,35 +70,79 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, []);
 
-  const syncUserSession = useCallback(async (firebaseUser: User | null) => {
-    if (!firebaseUser) {
-      activeUidRef.current = null;
-      setUser(null);
-      setProfile(null);
-      setStatus("unauthenticated");
-      return;
-    }
-
-    activeUidRef.current = firebaseUser.uid;
-    const mapped = toAuthUser(firebaseUser);
-    setUser(mapped);
-    setStatus("authenticated");
-
+  const resolveMaxVerification = useCallback(async (firebaseUser: User): Promise<boolean> => {
     try {
-      const existing = await getUserProfile(firebaseUser.uid);
-      if (activeUidRef.current !== firebaseUser.uid) return;
-      if (existing) {
-        setProfile(existing);
-      } else {
-        const created = await ensureUserProfile(firebaseUser);
-        if (activeUidRef.current === firebaseUser.uid) {
-          setProfile(created);
-        }
+      const backendStatus = await fetchBackendVerificationStatus();
+      if (activeUidRef.current !== firebaseUser.uid) return false;
+      const lastSentMs = backendStatus.lastEmailSentAt
+        ? Date.parse(backendStatus.lastEmailSentAt)
+        : null;
+      setVerificationDelivery((prev) => ({
+        sent: backendStatus.verified ? false : prev.sent,
+        email: firebaseUser.email ?? prev.email,
+        error: backendStatus.emailChanged
+          ? "Your account email changed. Verify your current email address to continue."
+          : prev.error,
+        lastSentAtMs:
+          typeof lastSentMs === "number" && Number.isFinite(lastSentMs)
+            ? lastSentMs
+            : prev.lastSentAtMs,
+      }));
+      return backendStatus.verified;
+    } catch (error) {
+      // Fail closed: never grant workspace access when verification status cannot be verified.
+      if (activeUidRef.current === firebaseUser.uid) {
+        const message =
+          error instanceof Error ? error.message : "Unable to verify email confirmation status.";
+        setVerificationDelivery((prev) => ({
+          ...prev,
+          email: firebaseUser.email ?? prev.email,
+          error: prev.error ?? message,
+        }));
       }
-    } catch {
-      // Do not break auth state if Firestore is temporarily unreachable; profile can retry later.
+      return false;
     }
   }, []);
+
+  const syncUserSession = useCallback(
+    async (firebaseUser: User | null) => {
+      if (!firebaseUser) {
+        activeUidRef.current = null;
+        setUser(null);
+        setProfile(null);
+        setMaxVerificationChecking(false);
+        setStatus("unauthenticated");
+        return;
+      }
+
+      activeUidRef.current = firebaseUser.uid;
+      setMaxVerificationChecking(true);
+      setUser(toAuthUser(firebaseUser, false));
+      setStatus("authenticated");
+
+      try {
+        const existing = await getUserProfile(firebaseUser.uid);
+        if (activeUidRef.current !== firebaseUser.uid) return;
+        if (existing) {
+          setProfile(existing);
+        } else {
+          const created = await ensureUserProfile(firebaseUser);
+          if (activeUidRef.current === firebaseUser.uid) {
+            setProfile(created);
+          }
+        }
+      } catch {
+        // Profile fetch failure is non-blocking for auth state.
+      }
+
+      const verified = await resolveMaxVerification(firebaseUser);
+      if (activeUidRef.current === firebaseUser.uid) {
+        setUser(toAuthUser(firebaseUser, verified));
+        setMaxVerificationChecking(false);
+      }
+    },
+    [resolveMaxVerification],
+  );
 
   useEffect(() => {
     if (!configured) {
@@ -111,6 +160,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         if (!mounted) return;
         setUser(null);
         setProfile(null);
+        setMaxVerificationChecking(false);
         setVerificationDelivery(INITIAL_VERIFICATION_DELIVERY);
         setStatus("unauthenticated");
       },
@@ -130,6 +180,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           verificationSent,
           verificationError,
         } = await registerWithEmail(input);
+        activeUidRef.current = firebaseUser.uid;
         let ensuredProfile: UserProfile | null = null;
         try {
           ensuredProfile = await ensureUserProfile(firebaseUser, {
@@ -138,7 +189,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         } catch {
           ensuredProfile = null;
         }
-        const mapped = toAuthUser(firebaseUser);
+        const mapped = toAuthUser(firebaseUser, false);
         setVerificationDelivery({
           sent: verificationSent,
           email: mapped.email,
@@ -147,6 +198,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         });
         setUser(mapped);
         setProfile(ensuredProfile);
+        setMaxVerificationChecking(false);
         setStatus("authenticated");
         return {
           user: mapped,
@@ -162,34 +214,95 @@ export function AuthProvider({ children }: AuthProviderProps) {
     (input: SignInInput): Promise<AuthActionResult> =>
       runBusy(async () => {
         const firebaseUser = await loginWithEmail(input);
+        activeUidRef.current = firebaseUser.uid;
         let ensuredProfile: UserProfile | null = null;
         try {
           ensuredProfile = await ensureUserProfile(firebaseUser);
         } catch {
           ensuredProfile = null;
         }
-        const mapped = toAuthUser(firebaseUser);
+        const verified = firebaseUser.emailVerified
+          ? await resolveMaxVerification(firebaseUser)
+          : false;
+        const mapped = toAuthUser(firebaseUser, verified);
         setUser(mapped);
         setProfile(ensuredProfile);
+        setMaxVerificationChecking(false);
         setStatus("authenticated");
         return { user: mapped, profile: ensuredProfile };
       }),
-    [runBusy],
+    [resolveMaxVerification, runBusy],
   );
 
   const signInWithGoogle = useCallback(
     (): Promise<AuthActionResult | null> =>
       runBusy(async () => {
         const firebaseUser = await loginWithGoogle();
+        activeUidRef.current = firebaseUser.uid;
         let ensuredProfile: UserProfile | null = null;
         try {
           ensuredProfile = await ensureUserProfile(firebaseUser);
         } catch {
           ensuredProfile = null;
         }
-        const mapped = toAuthUser(firebaseUser);
+
+        let verified = false;
+        try {
+          const backendStatus = await fetchBackendVerificationStatus();
+          verified = backendStatus.verified;
+          if (!verified) {
+            if (backendStatus.cooldownSecondsRemaining === 0) {
+              try {
+                const sendRes = await sendBackendVerificationEmail();
+                setVerificationDelivery({
+                  sent: sendRes.sent,
+                  email: sendRes.email ?? firebaseUser.email ?? null,
+                  error: null,
+                  lastSentAtMs: sendRes.sent ? Date.now() : null,
+                });
+              } catch (sendErr) {
+                const errMsg =
+                  sendErr instanceof Error
+                    ? sendErr.message
+                    : "Unable to send MAX verification email.";
+                setVerificationDelivery({
+                  sent: false,
+                  email: firebaseUser.email ?? null,
+                  error: errMsg,
+                  lastSentAtMs: null,
+                });
+              }
+            } else {
+              const lastSentMs = backendStatus.lastEmailSentAt
+                ? Date.parse(backendStatus.lastEmailSentAt)
+                : Date.now();
+              setVerificationDelivery({
+                sent: true,
+                email: firebaseUser.email ?? null,
+                error: null,
+                lastSentAtMs: Number.isFinite(lastSentMs) ? lastSentMs : Date.now(),
+              });
+            }
+          } else {
+            setVerificationDelivery(INITIAL_VERIFICATION_DELIVERY);
+          }
+        } catch (err) {
+          verified = false;
+          setVerificationDelivery({
+            sent: false,
+            email: firebaseUser.email ?? null,
+            error:
+              err instanceof Error
+                ? err.message
+                : "Unable to verify MAX email confirmation status.",
+            lastSentAtMs: null,
+          });
+        }
+
+        const mapped = toAuthUser(firebaseUser, verified);
         setUser(mapped);
         setProfile(ensuredProfile);
+        setMaxVerificationChecking(false);
         setStatus("authenticated");
         return { user: mapped, profile: ensuredProfile };
       }),
@@ -204,16 +317,33 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const resendVerificationEmail = useCallback(
     (): Promise<void> =>
       runBusy(async () => {
+        const current = getFirebaseAuth().currentUser;
+        const isUnverifiedPasswordUser =
+          Boolean(user?.providerIds.includes("password")) && !current?.emailVerified;
+
         try {
-          await sendCurrentUserVerificationEmail();
-          setVerificationDelivery((prev) => ({
-            sent: true,
-            email: user?.email ?? prev.email,
-            error: null,
-            lastSentAtMs: Date.now(),
-          }));
+          if (isUnverifiedPasswordUser) {
+            await sendCurrentUserVerificationEmail();
+            setVerificationDelivery((prev) => ({
+              sent: true,
+              email: user?.email ?? prev.email,
+              error: null,
+              lastSentAtMs: Date.now(),
+            }));
+          } else {
+            const res = await sendBackendVerificationEmail();
+            setVerificationDelivery({
+              sent: res.sent,
+              email: res.email ?? user?.email ?? null,
+              error: null,
+              lastSentAtMs: res.sent ? Date.now() : null,
+            });
+          }
         } catch (error) {
-          const msg = mapFirebaseAuthError(error).message;
+          const msg =
+            error instanceof Error && !(error instanceof Error && error.name === "FirebaseError")
+              ? error.message
+              : mapFirebaseAuthError(error).message;
           setVerificationDelivery((prev) => ({
             sent: false,
             email: user?.email ?? prev.email,
@@ -223,7 +353,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           throw error;
         }
       }),
-    [runBusy, user?.email],
+    [runBusy, user?.email, user?.providerIds],
   );
 
   const reloadSession = useCallback(
@@ -236,7 +366,28 @@ export function AuthProvider({ children }: AuthProviderProps) {
           setStatus("unauthenticated");
           return null;
         }
-        const mapped = toAuthUser(reloaded);
+        const verified = await resolveMaxVerification(reloaded);
+        const mapped = toAuthUser(reloaded, verified);
+        setUser(mapped);
+        setStatus("authenticated");
+        return mapped;
+      }),
+    [resolveMaxVerification, runBusy],
+  );
+
+  const confirmVerificationToken = useCallback(
+    (token: string): Promise<AuthUser | null> =>
+      runBusy(async () => {
+        await confirmBackendVerificationToken(token);
+        const reloaded = await refreshCurrentUser();
+        if (!reloaded) return null;
+        const mapped = toAuthUser(reloaded, true);
+        setVerificationDelivery({
+          sent: false,
+          email: mapped.email,
+          error: null,
+          lastSentAtMs: null,
+        });
         setUser(mapped);
         setStatus("authenticated");
         return mapped;
@@ -251,6 +402,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         activeUidRef.current = null;
         setUser(null);
         setProfile(null);
+        setMaxVerificationChecking(false);
         setVerificationDelivery(INITIAL_VERIFICATION_DELIVERY);
         setStatus("unauthenticated");
       }),
@@ -263,6 +415,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       user,
       profile,
       isBusy: pendingCount > 0,
+      maxVerificationChecking,
       verificationDelivery,
       signUpWithEmail,
       signInWithEmail,
@@ -270,6 +423,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       sendPasswordReset,
       resendVerificationEmail,
       reloadSession,
+      confirmVerificationToken,
       logout,
     }),
     [
@@ -277,6 +431,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       user,
       profile,
       pendingCount,
+      maxVerificationChecking,
       verificationDelivery,
       signUpWithEmail,
       signInWithEmail,
@@ -284,10 +439,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       sendPasswordReset,
       resendVerificationEmail,
       reloadSession,
+      confirmVerificationToken,
       logout,
     ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
-

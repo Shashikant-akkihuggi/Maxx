@@ -273,21 +273,42 @@ def _identity_from_claims(claims: dict[str, Any]) -> dict[str, Any]:
 
 
 def _require_verified_email_claims(claims: dict[str, Any]) -> None:
-    """Reject unverified email/password Firebase ID tokens while allowing verified & OAuth users.
+    """Enforce universal MAX email verification for both Email/Password and Google users.
 
-    Google sign-in and verified password users hold ``email_verified=True`` (or non-password
-    ``firebase.sign_in_provider``). Only unverified ``password`` tokens are blocked (403).
+    - Email/Password (`password` or synthetic claim fixtures without `firebase`):
+      rejects `email_verified=False` (`403 EMAIL_NOT_VERIFIED`).
+    - Non-password providers (e.g. `google.com`): checks MAX's server-validated
+      `users/{uid}/auth/emailVerification` record (or custom claim) via
+      `email_verification_service.is_claims_max_verified`, failing closed (`503`)
+      if storage is unavailable.
     """
-    email_verified = claims.get("email_verified")
-    fb_meta = claims.get("firebase")
-    provider = fb_meta.get("sign_in_provider") if isinstance(fb_meta, dict) else None
-    if email_verified is False and (provider is None or provider == "password"):
-        logger.warning("unverified password account rejected uid=%s", claims.get("uid") or claims.get("sub"))
+    from services.email_verification_service import (
+        EmailVerificationStorageUnavailable,
+        is_claims_max_verified,
+    )
+
+    try:
+        verified = is_claims_max_verified(claims)
+    except EmailVerificationStorageUnavailable as exc:
+        logger.error("email verification storage unavailable: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "VERIFICATION_STORAGE_UNAVAILABLE",
+                "message": "Email verification status is temporarily unavailable.",
+            },
+        ) from exc
+
+    if not verified:
+        logger.warning(
+            "unverified account rejected uid=%s",
+            claims.get("uid") or claims.get("sub"),
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
                 "code": "EMAIL_NOT_VERIFIED",
-                "message": "Verify your email address before accessing MAX workspace features.",
+                "message": "Verify your email address to activate MAX access.",
             },
         )
 
@@ -365,10 +386,9 @@ def check_bearer_admin_status(authorization: str | None) -> dict[str, Any]:
     """Verify Bearer identity and return ``{"uid", "displayName", "email", "isAdmin"}``."""
     claims = _verify_bearer_claims(authorization)
     identity = _identity_from_claims(claims)
-    email_verified = claims.get("email_verified")
-    fb_meta = claims.get("firebase")
-    provider = fb_meta.get("sign_in_provider") if isinstance(fb_meta, dict) else None
-    if email_verified is False and (provider is None or provider == "password"):
+    try:
+        _require_verified_email_claims(claims)
+    except HTTPException:
         return {**identity, "isAdmin": False}
     return {
         **identity,

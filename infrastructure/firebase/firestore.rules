@@ -731,6 +731,17 @@ service cloud.firestore {
         allow get, list: if isOwner(userId);
         allow create, update, delete: if false;
       }
+
+      // Server-validated MAX email verification state — strictly backend-only.
+      // Clients can never forge `maxEmailVerified: true`.
+      match /auth/{docId} {
+        allow read, write: if false;
+      }
+    }
+
+    // Single-use SHA-256 hashed verification tokens — server-only.
+    match /email-verification-tokens/{tokenHash} {
+      allow read, write: if false;
     }
 
     // Cross-account settlement-reference (bank UTR) claims — server-only. These

@@ -6,6 +6,7 @@ import { useRouter } from "@/app/use-router";
 import { AuthTopBar } from "@/authentication/components/AuthLayout";
 import { LoginForm } from "@/authentication/components/LoginForm";
 import { SignupForm } from "@/authentication/components/SignupForm";
+import { isAccountFullyVerified } from "@/authentication/services/auth.service";
 import { animStyle } from "@/authentication/styles/anim-style";
 import { useAuth } from "@/authentication/hooks/useAuth";
 import { SpeederLoader } from "@/components/ui/SpeederLoader";
@@ -22,7 +23,15 @@ export interface AuthSplitPageProps {
  * curtain transitions between /login and /signup while preserving URL history.
  */
 export function AuthSplitPage({ mode }: AuthSplitPageProps) {
-  const { status, user, isBusy, signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth();
+  const {
+    status,
+    user,
+    isBusy,
+    maxVerificationChecking,
+    signInWithEmail,
+    signUpWithEmail,
+    signInWithGoogle,
+  } = useAuth();
   const { navigate } = useRouter();
 
   const loginSectionRef = useRef<HTMLElement>(null);
@@ -50,17 +59,17 @@ export function AuthSplitPage({ mode }: AuthSplitPageProps) {
   };
 
   useEffect(() => {
-    // Wait until active signUpWithEmail / signInWithEmail completes (isBusy === false)
-    // so updateProfile and sendEmailVerification finish before navigating away.
-    if (isBusy || status !== "authenticated" || !user) return;
-    if (!user.emailVerified && user.providerIds.includes("password")) {
+    // Wait until active signUpWithEmail / signInWithEmail / Google verification check completes
+    // before navigating so verification email dispatch & errors stay visible and race-free.
+    if (isBusy || maxVerificationChecking || status !== "authenticated" || !user) return;
+    if (!isAccountFullyVerified(user)) {
       navigate("/verify-email", { replace: true });
     } else {
       navigate("/app", { replace: true });
     }
-  }, [isBusy, status, user, navigate]);
+  }, [isBusy, maxVerificationChecking, status, user, navigate]);
 
-  if (status === "loading" || (!isBusy && status === "authenticated")) {
+  if (status === "loading" || (!isBusy && !maxVerificationChecking && status === "authenticated")) {
     return (
       <div className="min-h-screen bg-[#171717] text-[#F5F3EF]">
         <SpeederLoader
@@ -99,7 +108,7 @@ export function AuthSplitPage({ mode }: AuthSplitPageProps) {
                 onSwitchToSignup={() => navigate("/signup")}
                 onEmailLogin={async (email, password) => {
                   const result = await signInWithEmail({ email, password });
-                  if (!result.user.emailVerified && result.user.providerIds.includes("password")) {
+                  if (!isAccountFullyVerified(result.user)) {
                     navigateFromAuth("/verify-email");
                   } else {
                     navigateFromAuth("/app");
@@ -108,7 +117,7 @@ export function AuthSplitPage({ mode }: AuthSplitPageProps) {
                 onGoogleLogin={async () => {
                   const result = await signInWithGoogle();
                   if (result) {
-                    navigateFromAuth("/app");
+                    navigateFromAuth(isAccountFullyVerified(result.user) ? "/app" : "/verify-email");
                   }
                 }}
               />
@@ -147,7 +156,7 @@ export function AuthSplitPage({ mode }: AuthSplitPageProps) {
                 onSwitchToLogin={() => navigate("/login")}
                 onEmailSignup={async (input) => {
                   const res = await signUpWithEmail(input);
-                  if (!res.user.emailVerified && res.user.providerIds.includes("password")) {
+                  if (!isAccountFullyVerified(res.user)) {
                     navigate("/verify-email", { replace: true });
                   } else {
                     navigate("/app", { replace: true });
@@ -156,7 +165,7 @@ export function AuthSplitPage({ mode }: AuthSplitPageProps) {
                 onGoogleSignup={async () => {
                   const result = await signInWithGoogle();
                   if (result) {
-                    navigateFromAuth("/app");
+                    navigateFromAuth(isAccountFullyVerified(result.user) ? "/app" : "/verify-email");
                   }
                 }}
               />
