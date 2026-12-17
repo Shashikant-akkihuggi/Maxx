@@ -17,7 +17,8 @@ const LANDING_STORY_SCENES: readonly StorySceneItem[] = [
   { id: "workspaces", num: "03", label: "Workspaces" },
   { id: "ai-coach", num: "04", label: "MAX AI" },
   { id: "features", num: "05", label: "Connected" },
-  { id: "get-started", num: "06", label: "Start" },
+  { id: "our-team", num: "06", label: "Our Team" },
+  { id: "get-started", num: "07", label: "Start" },
 ];
 
 /**

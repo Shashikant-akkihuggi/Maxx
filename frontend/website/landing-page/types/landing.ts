@@ -29,3 +29,17 @@ export interface SiteConfig {
   /** Documentation URL — links render only when this is set. */
   docsUrl?: string;
 }
+
+export interface TeamMemberPage {
+  pageNumber: number;
+  id: string;
+  name: string;
+  role: string;
+  photoSrc: string;
+  photoAlt: string;
+  /** Fine-tuned CSS object-position so each original portrait stays centered cleanly. */
+  objectPosition: string;
+  chapterTitle: string;
+  folioNote: string;
+  contributions: readonly string[];
+}

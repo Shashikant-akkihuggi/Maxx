@@ -1,0 +1,192 @@
+/* Scoped 3D Hardcover Book Styles — MAX 2.0 Team Showcase */
+
+.max-book-stage {
+  perspective: 2400px;
+  perspective-origin: 50% 45%;
+}
+
+.max-book-spread {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 780ms cubic-bezier(0.645, 0.045, 0.355, 1);
+}
+
+.max-book-spread.is-closed {
+  transform: translateX(-25%) rotateX(4deg);
+}
+
+.max-book-spread.is-open {
+  transform: translateX(0%) rotateX(3deg);
+}
+
+/* Realistic outer hardcover board & stacked paper deck */
+.max-book-hardcover-shell {
+  position: relative;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #1b1c1f 0%, #111214 55%, #0a0b0d 100%);
+  box-shadow:
+    0 34px 70px -22px rgba(0, 0, 0, 0.92),
+    0 14px 32px -12px rgba(0, 0, 0, 0.78),
+    0 0 42px -16px rgba(163, 28, 27, 0.28),
+    inset 0 1px 0 0 rgba(245, 243, 239, 0.14),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.8);
+}
+
+/* Subtle linen/leather grain overlay */
+.max-book-cover-grain {
+  background-image:
+    radial-gradient(rgba(245, 243, 239, 0.035) 1px, transparent 0),
+    linear-gradient(135deg, rgba(163, 28, 27, 0.14) 0%, transparent 48%, rgba(255, 255, 255, 0.025) 100%);
+  background-size:
+    4px 4px,
+    100% 100%;
+}
+
+/* Archival matte dark paper texture for interior pages */
+.max-book-paper {
+  background:
+    radial-gradient(circle at 20% 15%, rgba(245, 243, 239, 0.03), transparent 55%),
+    linear-gradient(180deg, #18191c 0%, #131417 100%);
+  background-image:
+    radial-gradient(rgba(245, 243, 239, 0.022) 1px, transparent 0),
+    linear-gradient(180deg, #18191c 0%, #131417 100%);
+  background-size:
+    3px 3px,
+    100% 100%;
+}
+
+/* Stacked paper edge thickness cues on left and right sides of the open spread */
+.max-book-deck-left {
+  box-shadow:
+    -3px 0 0 0 #262523,
+    -5px 0 0 0 #18181a,
+    -7px 0 0 0 #2b2926,
+    -9px 0 0 0 #141416,
+    -11px 1px 0 0 #0e0f11;
+}
+
+.max-book-deck-right {
+  box-shadow:
+    3px 0 0 0 #262523,
+    5px 0 0 0 #18181a,
+    7px 0 0 0 #2b2926,
+    9px 0 0 0 #141416,
+    11px 1px 0 0 #0e0f11;
+}
+
+/* Spine gutter shadows */
+.max-book-gutter-left {
+  background: linear-gradient(90deg, transparent 82%, rgba(0, 0, 0, 0.52) 96%, rgba(0, 0, 0, 0.72) 100%);
+}
+
+.max-book-gutter-right {
+  background: linear-gradient(270deg, transparent 82%, rgba(0, 0, 0, 0.45) 96%, rgba(0, 0, 0, 0.68) 100%);
+}
+
+/* Hinged 3D leaf anchored on center spine */
+.max-book-leaf {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 50%;
+  height: 100%;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transition: transform 780ms cubic-bezier(0.645, 0.045, 0.355, 1);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.max-book-leaf.is-flipped {
+  transform: rotateY(-180deg);
+}
+
+.max-book-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.max-book-face-front {
+  transform: rotateY(0deg);
+  border-radius: 2px 10px 10px 2px;
+}
+
+.max-book-face-back {
+  transform: rotateY(180deg);
+  border-radius: 10px 2px 2px 10px;
+}
+
+.max-book-leaf.is-flipped .max-book-face-front,
+.max-book-leaf:not(.is-flipped) .max-book-face-back {
+  pointer-events: none !important;
+}
+
+/* Center leather binding ridge */
+.max-book-spine {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 22px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.55) 28%,
+    rgba(245, 243, 239, 0.06) 50%,
+    rgba(0, 0, 0, 0.55) 72%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  z-index: 30;
+}
+
+/* Mobile single-page book animation */
+@keyframes max-book-mobile-turn-next {
+  0% {
+    opacity: 0.72;
+    transform: perspective(1400px) rotateY(-16deg) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes max-book-mobile-turn-prev {
+  0% {
+    opacity: 0.72;
+    transform: perspective(1400px) rotateY(16deg) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) rotateY(0deg) scale(1);
+  }
+}
+
+.max-book-mobile-next {
+  transform-origin: left center;
+  animation: max-book-mobile-turn-next 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.max-book-mobile-prev {
+  transform-origin: left center;
+  animation: max-book-mobile-turn-prev 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .max-book-spread,
+  .max-book-leaf {
+    transition: none !important;
+  }
+
+  .max-book-mobile-next,
+  .max-book-mobile-prev {
+    animation: none !important;
+  }
+}
+

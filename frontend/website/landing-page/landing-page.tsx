@@ -10,6 +10,7 @@ import { HeroSection } from "@/landing-page/sections/hero-section";
 import { IntroSection } from "@/landing-page/sections/intro-section";
 import { PrivacySection } from "@/landing-page/sections/privacy-section";
 import { ShowcaseSection } from "@/landing-page/sections/showcase-section";
+import { TeamBookSection } from "@/landing-page/sections/team-book-section";
 
 /**
  * The complete public landing page:
@@ -40,6 +41,7 @@ export function LandingPage() {
           <AiCoachSection />
           <FeaturesSection />
           <PrivacySection />
+          <TeamBookSection />
           <FinalCtaSection />
         </main>
         <SiteFooter />
