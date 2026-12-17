@@ -828,6 +828,15 @@ export function WorkspaceDashboard({
                 Open Tasks
               </Button>
             )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="custom-open-ai-coach-btn"
+              onClick={() => onSelectModule("ai-coach")}
+            >
+              AI Coach
+            </Button>
           </div>
         </section>
 
@@ -922,6 +931,15 @@ export function WorkspaceDashboard({
                   Add dashboard widget
                 </Button>
               )}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-testid="blank-open-ai-coach-btn"
+                onClick={() => onSelectModule("ai-coach")}
+              >
+                Open AI Coach
+              </Button>
             </div>
           </section>
         ) : (

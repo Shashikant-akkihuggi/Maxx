@@ -7,6 +7,7 @@ import { SpeederLoader } from "@/components/ui/SpeederLoader";
 import { MarkdownText } from "@/workspace/ai-coach/components/MarkdownText";
 import { VoiceControlsBar } from "@/workspace/ai-coach/components/VoiceControlsBar";
 import type { UseAiCoachResult } from "@/workspace/ai-coach/hooks/useAiCoach";
+import type { AiCoachWorkspaceContext } from "@/workspace/ai-coach/types/ai-coach.types";
 import { useVoiceConversation } from "@/workspace/ai-coach/hooks/useVoiceConversation";
 
 export interface AiCoachViewProps {
@@ -14,7 +15,7 @@ export interface AiCoachViewProps {
   onBackToDashboard: () => void;
 }
 
-const QUICK_PROMPTS = [
+const DEFAULT_QUICK_PROMPTS = [
   "Generate a daily plan for today.",
   "What tasks are overdue?",
   "What should I prioritize today?",
@@ -22,10 +23,68 @@ const QUICK_PROMPTS = [
   "What is MAX?",
 ];
 
+function getWorkspaceAwarePrompts(ctx: AiCoachWorkspaceContext | null | undefined): string[] {
+  const profiles = ctx?.selectedProfiles ?? [];
+  if (profiles.includes("student")) {
+    return [
+      "Build a study and assignment plan for today.",
+      "Which deadlines or exams are due soon?",
+      "What should I prioritize right now?",
+      "Give me guidance on study consistency and habits.",
+    ];
+  }
+  if (profiles.includes("professional")) {
+    return [
+      "Prioritize today's work deliverables and deadlines.",
+      "Help me prepare a structured daily work plan.",
+      "What tasks are overdue?",
+      "How should I balance focus blocks and workload today?",
+    ];
+  }
+  if (profiles.includes("personal")) {
+    return [
+      "Organize my daily routines, habits, and goals.",
+      "What personal priorities should I focus on today?",
+      "Give me guidance on my habits and consistency.",
+      "Generate a calm daily plan for today.",
+    ];
+  }
+  if (profiles.includes("developer")) {
+    return [
+      "Plan deep-work focus blocks for my top engineering tasks.",
+      "What tasks or milestones are overdue?",
+      "What should I prioritize today?",
+      "Give me guidance on my goals and habits.",
+    ];
+  }
+  if (profiles.includes("entrepreneur")) {
+    return [
+      "Prioritize my highest-impact goals and tasks today.",
+      "Generate a daily execution plan for today.",
+      "What commitments or deadlines are coming up?",
+      "Give me guidance on my habits and focus time.",
+    ];
+  }
+  return DEFAULT_QUICK_PROMPTS;
+}
+
+function formatWorkspaceContextLabel(ctx: AiCoachWorkspaceContext | null | undefined): string | null {
+  if (!ctx) return null;
+  const profiles = ctx.selectedProfiles?.filter((p) => p !== "blank") ?? [];
+  const profilePart =
+    profiles.length > 0
+      ? profiles.map((p) => (p === "professional" ? "Working Professional" : p[0].toUpperCase() + p.slice(1))).join(" + ")
+      : ctx.workspaceKind === "custom"
+        ? "Custom Workspace"
+        : "Pre-built Workspace";
+  return `${ctx.workspaceName} · ${profilePart}`;
+}
+
 export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps) {
   const {
     uid,
     workspaceId,
+    workspaceContext,
     backendReachable,
     modelStatus,
     statusError,
@@ -56,6 +115,8 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
   };
 
   const modelReady = Boolean(backendReachable && modelStatus?.available);
+  const quickPrompts = getWorkspaceAwarePrompts(workspaceContext);
+  const workspaceLabel = formatWorkspaceContextLabel(workspaceContext);
 
   return (
     <div className="space-y-6">
@@ -68,9 +129,19 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
           >
             ← Back to Dashboard
           </button>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            AI productivity coach
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+              AI productivity coach
+            </h1>
+            {workspaceLabel && (
+              <span
+                data-testid="ai-coach-workspace-context"
+                className="rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+              >
+                {workspaceLabel}
+              </span>
+            )}
+          </div>
           <p className="text-xs text-muted-foreground">
             Conversational productivity agent grounded in MAX product knowledge, real Firestore
             records, and authorized workspace actions.
@@ -192,7 +263,7 @@ export function AiCoachView({ coachState, onBackToDashboard }: AiCoachViewProps)
       {/* Ask Coach Form + Quick Prompts */}
       <section className="space-y-3 rounded-xl border border-border bg-card p-5 shadow-card">
         <div className="flex flex-wrap gap-1.5">
-          {QUICK_PROMPTS.map((qp) => (
+          {quickPrompts.map((qp) => (
             <button
               key={qp}
               type="button"

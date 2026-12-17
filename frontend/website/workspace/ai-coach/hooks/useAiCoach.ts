@@ -23,6 +23,7 @@ import type {
   AiCoachOrchestrationResponse,
   AiCoachTurn,
   AiCoachUserProfileContext,
+  AiCoachWorkspaceContext,
   VoiceInputLanguage,
   VoiceLanguageCode,
   VoiceResponseLanguage,
@@ -67,6 +68,7 @@ export interface AiCoachTurnOutcome {
 export interface UseAiCoachResult {
   uid: string | null;
   workspaceId: string;
+  workspaceContext?: AiCoachWorkspaceContext | null;
   backendReachable: boolean;
   modelStatus: AiCoachModelStatus | null;
   statusError: string | null;
@@ -130,6 +132,7 @@ export function useAiCoach(params: {
   uid: string | null;
   userProfile?: AiCoachUserProfileContext | null;
   workspaceId: string;
+  workspaceContext?: AiCoachWorkspaceContext | null;
   tasks: readonly Task[];
   goals: readonly Goal[];
   habits: readonly Habit[];
@@ -142,6 +145,7 @@ export function useAiCoach(params: {
     uid,
     userProfile,
     workspaceId,
+    workspaceContext = null,
     tasks,
     goals,
     habits,
@@ -156,14 +160,35 @@ export function useAiCoach(params: {
   const [statusError, setStatusError] = useState<string | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [turns, setTurns] = useState<AiCoachTurn[]>([]);
-  const [conversationId, setConversationId] = useState<string>(() => makeConversationId(uid));
+  const [turnsByScope, setTurnsByScope] = useState<Record<string, AiCoachTurn[]>>({});
+  const [conversationIdByScope, setConversationIdByScope] = useState<Record<string, string>>({});
 
-  // Isolate conversations strictly per signed-in user
+  const scopeKey = `${uid ?? "anon"}::${workspaceId}`;
+  const turns = useMemo(() => turnsByScope[scopeKey] ?? [], [turnsByScope, scopeKey]);
+  const conversationId = conversationIdByScope[scopeKey] ?? makeConversationId(uid);
+
+  const setTurns = useCallback(
+    (updater: AiCoachTurn[] | ((prev: AiCoachTurn[]) => AiCoachTurn[])) => {
+      setTurnsByScope((prevMap) => {
+        const current = prevMap[scopeKey] ?? [];
+        const next = typeof updater === "function" ? updater(current) : updater;
+        return { ...prevMap, [scopeKey]: next };
+      });
+    },
+    [scopeKey],
+  );
+
+  // Isolate conversations strictly per signed-in user across sign-out / account switches.
   useEffect(() => {
-    setTurns([]);
-    setConversationId(makeConversationId(uid));
+    setTurnsByScope({});
+    setConversationIdByScope({});
   }, [uid]);
+
+  useEffect(() => {
+    setConversationIdByScope((prev) =>
+      prev[scopeKey] ? prev : { ...prev, [scopeKey]: makeConversationId(uid) },
+    );
+  }, [scopeKey, uid]);
 
   const todayIso = getLocalTodayIso();
 
@@ -198,8 +223,11 @@ export function useAiCoach(params: {
 
   const clearConversation = useCallback(() => {
     setTurns([]);
-    setConversationId(makeConversationId(uid));
-  }, [uid]);
+    setConversationIdByScope((prev) => ({
+      ...prev,
+      [scopeKey]: makeConversationId(uid),
+    }));
+  }, [scopeKey, setTurns, uid]);
 
   const askCoach = useCallback(
     async (rawPrompt: string, options?: AskCoachOptions): Promise<AiCoachTurnOutcome | null> => {
@@ -349,6 +377,7 @@ export function useAiCoach(params: {
           idToken,
           request: {
             workspaceId,
+            workspaceContext: workspaceContext ?? undefined,
             conversationId,
             prompt,
             todayIso,
@@ -538,8 +567,10 @@ export function useAiCoach(params: {
       uid,
       userProfile,
       workspaceId,
+      workspaceContext,
       conversationId,
       turns,
+      setTurns,
       tasks,
       goals,
       habits,
@@ -700,6 +731,7 @@ export function useAiCoach(params: {
           signal: options?.signal,
           request: {
             workspaceId,
+            workspaceContext: workspaceContext ?? undefined,
             conversationId,
             prompt,
             todayIso,
@@ -928,8 +960,10 @@ export function useAiCoach(params: {
       uid,
       userProfile,
       workspaceId,
+      workspaceContext,
       conversationId,
       turns,
+      setTurns,
       tasks,
       goals,
       habits,
@@ -946,6 +980,7 @@ export function useAiCoach(params: {
   return {
     uid,
     workspaceId,
+    workspaceContext,
     backendReachable,
     modelStatus,
     statusError,

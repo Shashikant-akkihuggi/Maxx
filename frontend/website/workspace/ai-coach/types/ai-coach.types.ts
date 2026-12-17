@@ -12,6 +12,7 @@ export type {
   AiCoachOrchestrationResponse,
   AiCoachPlannedAction,
   AiCoachUserProfileContext,
+  AiCoachWorkspaceContext,
   VoiceChatStreamRequest,
   VoiceInputLanguage,
   VoiceLanguageCode,

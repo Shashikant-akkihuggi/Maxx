@@ -240,6 +240,11 @@ async def stream_voice_conversation(
                     today_iso=payload.todayIso,
                     history=history_list,
                     user_context=user_context,
+                    workspace_context=(
+                        payload.workspaceContext.model_dump()
+                        if payload.workspaceContext is not None
+                        else {"workspaceId": payload.workspaceId}
+                    ),
                     input_language=payload.inputLanguage,
                     response_language=payload.responseLanguage,
                     speech_uncertain=payload.speechUncertain,

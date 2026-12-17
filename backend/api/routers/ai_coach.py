@@ -103,8 +103,17 @@ class UserProfileContextPayload(BaseModel):
     email: str | None = None
 
 
+class WorkspaceContextPayload(BaseModel):
+    workspaceId: str = Field(min_length=1, max_length=128)
+    workspaceName: str = Field(min_length=1, max_length=128)
+    workspaceKind: Literal["prebuilt", "custom"] = "prebuilt"
+    selectedProfiles: list[str] = Field(default_factory=list, max_length=8)
+    enabledModules: list[str] = Field(default_factory=list, max_length=64)
+
+
 class AiCoachOrchestrationRequest(BaseModel):
     workspaceId: str
+    workspaceContext: WorkspaceContextPayload | None = None
     conversationId: str | None = None
     prompt: str = Field(min_length=1, max_length=1200)
     todayIso: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
@@ -239,12 +248,19 @@ def analyze_productivity(
         "email": email,
     }
 
+    workspace_context = (
+        payload.workspaceContext.model_dump()
+        if payload.workspaceContext is not None
+        else {"workspaceId": payload.workspaceId}
+    )
+
     return run_ai_coach_analysis(
         prompt=payload.prompt,
         snapshot=payload.snapshot.model_dump(),
         today_iso=payload.todayIso,
         history=[item.model_dump() for item in payload.history],
         user_context=user_context,
+        workspace_context=workspace_context,
         input_language=payload.inputLanguage,
         response_language=payload.responseLanguage,
         speech_uncertain=payload.speechUncertain,

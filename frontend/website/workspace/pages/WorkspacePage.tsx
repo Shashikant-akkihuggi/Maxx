@@ -102,6 +102,7 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
     if (
       activeWorkspace.kind === "custom" &&
       activeModule !== "dashboard" &&
+      activeModule !== "ai-coach" &&
       activeModule !== "advanced-ai" &&
       activeModule !== PREMIUM_NAV_ID &&
       activeModule !== ADMIN_REVIEW_NAV_ID &&
@@ -178,6 +179,13 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
         }
       : null,
     workspaceId: activeWorkspace.id,
+    workspaceContext: {
+      workspaceId: activeWorkspace.id,
+      workspaceName,
+      workspaceKind: activeWorkspace.kind,
+      selectedProfiles: activeWorkspace.selectedProfiles,
+      enabledModules: activeWorkspace.enabledModules,
+    },
     tasks: taskState.tasks,
     goals: goalState.goals,
     habits: habitState.habits,
@@ -288,7 +296,7 @@ function WorkspaceShell({ session }: { session: UseWorkspaceSessionResult }) {
         }}
         visibleModules={
           activeWorkspace.kind === "custom"
-            ? ["dashboard", ...activeWorkspace.enabledModules]
+            ? ["dashboard", "ai-coach", ...activeWorkspace.enabledModules]
             : undefined
         }
         showGroups={activeWorkspace.sidebarConfig.showGroups}

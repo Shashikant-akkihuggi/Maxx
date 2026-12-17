@@ -41,6 +41,46 @@ def _format_identity_context(user_context: dict[str, Any] | None) -> str:
     )
 
 
+_PROFILE_GUIDANCE: dict[str, str] = {
+    "student": "Focus on study planning, assignment deadlines, exam preparation, and learning consistency.",
+    "professional": "Focus on work priorities, project deliverables, meeting preparation, and workload balance.",
+    "personal": "Focus on daily routines, personal goals, habits, and sustainable time management.",
+    "developer": "Focus on deep-work coding blocks, technical milestones, and uninterrupted execution.",
+    "entrepreneur": "Focus on high-leverage business goals, execution priorities, and deadline discipline.",
+}
+
+
+def _format_workspace_context(workspace_context: dict[str, Any] | None) -> str:
+    if not workspace_context:
+        return ""
+    name = str(workspace_context.get("workspaceName") or "").strip()
+    kind = str(workspace_context.get("workspaceKind") or "").strip()
+    profiles = [
+        str(p).strip().lower()
+        for p in (workspace_context.get("selectedProfiles") or [])
+        if isinstance(p, str) and p.strip() and p.strip().lower() != "blank"
+    ]
+    modules = [
+        str(m).strip()
+        for m in (workspace_context.get("enabledModules") or [])
+        if isinstance(m, str) and m.strip()
+    ]
+    parts: list[str] = ["Active Workspace Context:"]
+    if name:
+        parts.append(f"- Workspace: {name} ({kind or 'workspace'})")
+    if profiles:
+        parts.append(f"- Workspace Profile(s): {', '.join(profiles)}")
+        for prof in profiles:
+            hint = _PROFILE_GUIDANCE.get(prof)
+            if hint:
+                parts.append(f"- Profile Coaching Focus: {hint}")
+    elif kind == "custom":
+        parts.append("- Workspace Profile: Custom / Blank (adapt strictly to enabled modules and observed data)")
+    if modules:
+        parts.append(f"- Enabled Modules: {', '.join(modules[:16])}")
+    return "\n".join(parts) if len(parts) > 1 else ""
+
+
 def _format_language_directive(response_language: str) -> str:
     if response_language == "kn":
         return (
@@ -61,6 +101,7 @@ def build_intent_prompt(
     context_snippet: str = "",
     history: list[dict[str, Any]] | None = None,
     user_context: dict[str, Any] | None = None,
+    workspace_context: dict[str, Any] | None = None,
     response_language: str = "en",
     interaction_mode: str = "text",
 ) -> tuple[str, str, float, int]:
@@ -70,6 +111,7 @@ def build_intent_prompt(
     """
     hist_block = _format_history(history)
     identity_block = _format_identity_context(user_context)
+    workspace_block = _format_workspace_context(workspace_context)
     lang_directive = _format_language_directive(response_language)
     is_voice = interaction_mode == "voice"
     voice_style = (
@@ -159,11 +201,15 @@ def build_intent_prompt(
             "2. Clearly ground recommendations in real task titles and deadlines.\n"
             "3. Explain briefly WHY the top priority fits right now.\n"
             "4. Do NOT repeat advice already given in Recent conversation; adapt to the current question.\n"
-            f"{rule5}"
+            "5. Tailor coaching perspective to the Active Workspace Context when present without inventing data.\n"
+            f"{rule5.replace('5.', '6.')}"
             f"{voice_style}"
-            f"6. {lang_directive}"
+            f"7. {lang_directive}"
         )
-        parts = [f"OBSERVED WORKSPACE RECORDS:\n{context_snippet}"]
+        parts = []
+        if workspace_block:
+            parts.append(workspace_block)
+        parts.append(f"OBSERVED WORKSPACE RECORDS:\n{context_snippet}")
         if hist_block:
             parts.append(hist_block)
         parts.append(f"Request: {question_block}")

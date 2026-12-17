@@ -84,6 +84,7 @@ export function WorkspaceSidebar({
     ? WORKSPACE_MODULES.filter(
         (mod) =>
           mod.id === "dashboard" ||
+          mod.id === "ai-coach" ||
           mod.id === "advanced-ai" ||
           visibleModules.includes(mod.id),
       )

@@ -189,8 +189,17 @@ export interface VoicePreferences {
   autoSpeakResponses: boolean;
 }
 
+export interface AiCoachWorkspaceContext {
+  workspaceId: string;
+  workspaceName: string;
+  workspaceKind: "prebuilt" | "custom";
+  selectedProfiles?: string[];
+  enabledModules?: string[];
+}
+
 export interface AiCoachOrchestrationRequest {
   workspaceId: string;
+  workspaceContext?: AiCoachWorkspaceContext;
   conversationId?: string;
   prompt: string;
   todayIso: string;
